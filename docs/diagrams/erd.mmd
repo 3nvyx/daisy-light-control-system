@@ -1,0 +1,101 @@
+erDiagram
+    DESIGNER ||--o{ CUSTOMER : "has"
+    DESIGNER ||--o{ SCENE : "creates"
+    DESIGNER ||--o{ SCENE_ASSIGNMENT : "assigns"
+    CUSTOMER ||--o{ SCENE_ASSIGNMENT : "receives / chooses"
+    SCENE ||--o{ SCENE_ASSIGNMENT : "assigned via"
+    CUSTOMER ||--o| HUE_BRIDGE : "owns"
+    HUE_BRIDGE ||--|{ LOAD : "controls"
+    SCENE ||--|{ SCENE_LOAD : "contains"
+    LOAD ||--o{ SCENE_LOAD : "used in"
+    SCENE ||--o{ LOAD_GROUP : "groups loads into"
+    LOAD_GROUP |o--o{ SCENE_LOAD : "applies color/brightness to"
+    SCENE ||--o{ TRANSITION : "from"
+    SCENE ||--o{ TRANSITION : "to"
+
+    DESIGNER {
+        int DesignerID PK
+        string GoogleID UK
+        string Email UK
+        string FirstName
+        string MiddleName
+        string LastName
+        string Avatar
+        datetime AccountCreationDate
+        datetime LastLoginDate
+    }
+
+    CUSTOMER {
+        int CustomerID PK
+        int DesignerID FK
+        string GoogleID UK
+        string Email UK
+        string FirstName
+        string MiddleName
+        string LastName
+        string Avatar
+        datetime AccountCreationDate
+        datetime LastLoginDate
+    }
+
+    SCENE {
+        int SceneID PK
+        int DesignerID FK
+        string SceneName UK
+        string Description
+        boolean IsDefault "All On / All Off"
+        boolean IsLocked
+        datetime CreatedDate
+        datetime LastEditedDate
+        datetime LastSavedDate
+    }
+
+    SCENE_ASSIGNMENT {
+        int SceneID PK, FK
+        int CustomerID PK, FK
+        int AssignedByDesignerID FK
+        datetime AssignedDate
+        boolean IsFavorite "operator pin"
+    }
+
+    HUE_BRIDGE {
+        int BridgeID PK
+        int CustomerID FK
+        string BridgeAddress
+        string ConnectionStatus
+        string LastErrorMessage
+        datetime LastSyncDate
+    }
+
+    LOAD {
+        int LoadID PK
+        int BridgeID FK
+        string HueDeviceID UK
+        string LoadName
+        string Location
+        boolean IsReachable
+    }
+
+    LOAD_GROUP {
+        int GroupID PK
+        int SceneID FK
+        string GroupName
+        string GroupColor "RGB hex"
+        int GroupBrightness "0-100"
+    }
+
+    SCENE_LOAD {
+        int SceneID PK, FK
+        int LoadID PK, FK
+        int GroupID FK "nullable"
+        string Color "RGB hex, overrides group"
+        int Brightness "0-100, overrides group"
+        boolean IsOn
+    }
+
+    TRANSITION {
+        int TransitionID PK
+        int FromSceneID FK "nullable = any scene"
+        int ToSceneID FK
+        int DurationSeconds "0-600, default 2"
+    }

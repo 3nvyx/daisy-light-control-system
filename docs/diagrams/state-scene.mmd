@@ -1,0 +1,32 @@
+stateDiagram-v2
+    direction TB
+
+    state "Draft (unsaved changes)" as Draft
+    Draft : do / edit loads, color, brightness, groups, transition
+    Draft : do / one-step undo
+
+    state "Saved (unlocked)" as Saved
+    Saved : do / assign or unassign to clients
+    Saved : do / duplicate
+
+    state "Locked" as Locked
+    Locked : edit and delete blocked
+    Locked : do / assign or unassign, duplicate
+
+    state "Confirm Exit" as ConfirmExit
+    state "Confirm Delete" as ConfirmDelete
+
+    [*] --> Draft : Create scene [name unique]
+    Draft --> Saved : Save
+    Draft --> ConfirmExit : Exit without saving
+    ConfirmExit --> Draft : Cancel
+    ConfirmExit --> Saved : Discard [saved before] / revert
+    ConfirmExit --> [*] : Discard [never saved]
+
+    Saved --> Draft : Edit
+    Saved --> Locked : Lock
+    Locked --> Saved : Unlock
+
+    Saved --> ConfirmDelete : Delete [not All On / All Off]
+    ConfirmDelete --> Saved : Cancel
+    ConfirmDelete --> [*] : Confirm / scene removed
