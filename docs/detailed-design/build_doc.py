@@ -73,7 +73,7 @@ def fix_grid(t, widths):
             c.width = Inches(w)
 
 
-def table(rows, widths, header=True, size=9, mono_cols=()):
+def table(rows, widths, header=True, size=9, mono_cols=(), bold_cols=(), keep_together=False):
     t = doc.add_table(rows=len(rows), cols=len(rows[0]))
     t.style = "Table Grid"
     t.alignment = WD_TABLE_ALIGNMENT.LEFT
@@ -83,9 +83,13 @@ def table(rows, widths, header=True, size=9, mono_cols=()):
             c = t.cell(i, j)
             c.width = Inches(widths[j])
             is_head = header and i == 0
-            set_cell(c, val, bold=is_head, size=size, mono=(j in mono_cols and not is_head))
+            set_cell(c, val, bold=is_head or j in bold_cols, size=size, mono=(j in mono_cols and not is_head))
             if is_head:
                 shade(c, "E4E4E7")
+            if keep_together and i < len(rows) - 1:
+                c.paragraphs[0].paragraph_format.keep_with_next = True
+        cant = OxmlElement("w:cantSplit")
+        t.rows[i]._tr.get_or_add_trPr().append(cant)
     fix_grid(t, widths)
     if header:  # repeat header row across pages
         trPr = t.rows[0]._tr.get_or_add_trPr()
@@ -164,137 +168,173 @@ para(
 landscape_section()
 doc.add_heading("1. Detailed / Low-Level ER Diagram", level=1)
 para(
-    "The high-level ER diagram from the Architectural Design is mapped to nine PostgreSQL tables. "
-    "Each many-to-many relationship becomes a junction table with a composite primary key "
-    "(SCENE_ASSIGNMENT, SCENE_LOAD, LIGHT_GROUP_LOAD). Every primary key (PK), foreign key (FK) and "
-    "unique key (UK) is marked; crow's-foot symbols show cardinality.",
+    "The high-level (conceptual) ER diagram from the Architectural Design is turned into nine relational tables "
+    "(logical design) with PostgreSQL data types (physical design). Each box is one table: the entity name is in "
+    "the header, the primary-key columns are in the top section (underlined), and the other columns are below. "
+    "The left column marks keys: PK primary key, FKn foreign key n. Required (NOT NULL) "
+    "columns are bold and optional ones are grey. Crow's-foot ends show cardinality; solid lines are identifying "
+    "relationships (the parent's key is part of the child's PK) and dashed lines are non-identifying.",
     after=6,
 )
-doc.add_picture(str(IMG / "erd.png"), width=Inches(8.9))
+doc.add_picture(str(IMG / "erd.png"), width=Inches(9.3))
 doc.paragraphs[-1].alignment = WD_ALIGN_PARAGRAPH.CENTER
 para(f"Source: Figma, page \"ER Diagram\" ({FIGMA})", size=8.5, color=MUTED, align=WD_ALIGN_PARAGRAPH.CENTER)
 
-doc.add_heading("Relationships and foreign keys", level=2)
+doc.add_heading("Relationships, foreign keys and mapping rules", level=2)
 rels = [
-    ("Relationship (ERD)", "Parent → Child", "Cardinality", "Foreign key", "On delete of parent"),
-    ("Designer creates Scene", "DESIGNER → SCENE", "1 : 0..N", "SCENE.DesignerID", "Cascade (designer's scenes removed)"),
-    ("Scene assigned to Client", "SCENE → SCENE_ASSIGNMENT ← CLIENT", "M : N", "SCENE_ASSIGNMENT.SceneID, .ClientID", "Cascade (assignment rows removed)"),
-    ("Scene has Light Group", "SCENE → LIGHT_GROUP", "1 : 0..N", "LIGHT_GROUP.SceneID", "Cascade"),
-    ("Scene includes Load", "SCENE → SCENE_LOAD ← LOAD", "M : N", "SCENE_LOAD.SceneID, .LoadID", "Cascade"),
-    ("Light Group groups Load", "LIGHT_GROUP → LIGHT_GROUP_LOAD ← SCENE_LOAD", "M : N", "LIGHT_GROUP_LOAD (GroupID, SceneID), (SceneID, LoadID)", "Cascade (loads stay in the scene)"),
-    ("Client owns Hue Bridge", "CLIENT → HUE_BRIDGE", "1 : 0..1", "HUE_BRIDGE.ClientID (UNIQUE)", "Cascade"),
-    ("Load controlled by Hue Bridge", "HUE_BRIDGE → LOAD", "1 : 0..N", "LOAD.BridgeID", "Cascade"),
+    ("Relationship (label in ERD)", "Parent → Child", "Cardinality", "Type", "Foreign key in child", "Mapping rule applied"),
+    ("DESIGNER creates SCENE", "DESIGNER → SCENE", "1 : 0..N", "Non-identifying", "SCENE.DesignerID (FK1)", "1:N: FK goes on the many side"),
+    ("SCENE assigned in SCENE_ASSIGNMENT", "SCENE → SCENE_ASSIGNMENT", "1 : 0..N", "Identifying", "SCENE_ASSIGNMENT.SceneID (FK1)", "Scene–Client is M:N with its own attributes, so it becomes a junction table"),
+    ("CLIENT receives SCENE_ASSIGNMENT", "CLIENT → SCENE_ASSIGNMENT", "1 : 0..N", "Identifying", "SCENE_ASSIGNMENT.ClientID (FK2)", "Second side of the same junction table"),
+    ("SCENE has LIGHT_GROUP", "SCENE → LIGHT_GROUP", "1 : 0..N", "Non-identifying", "LIGHT_GROUP.SceneID (FK1)", "1:N: FK goes on the many side"),
+    ("SCENE includes SCENE_LOAD", "SCENE → SCENE_LOAD", "1 : 0..N", "Identifying", "SCENE_LOAD.SceneID (FK1)", "Scene–Load is M:N with attributes, so it becomes a junction table"),
+    ("LOAD used in SCENE_LOAD", "LOAD → SCENE_LOAD", "1 : 0..N", "Identifying", "SCENE_LOAD.LoadID (FK2)", "Second side of the same junction table"),
+    ("LIGHT_GROUP groups LIGHT_GROUP_LOAD", "LIGHT_GROUP → LIGHT_GROUP_LOAD", "1 : 0..N", "Non-identifying", "LIGHT_GROUP_LOAD (GroupID, SceneID) (FK1)", "Group–Load is M:N across scenes, so it becomes a junction table; GroupID is not in the PK"),
+    ("SCENE_LOAD grouped in LIGHT_GROUP_LOAD", "SCENE_LOAD → LIGHT_GROUP_LOAD", "1 : 0..1", "Identifying", "LIGHT_GROUP_LOAD (SceneID, LoadID) (FK2 = PK)", "PK (SceneID, LoadID): a load in a scene joins at most one group"),
+    ("CLIENT owns HUE_BRIDGE", "CLIENT → HUE_BRIDGE", "1 : 0..1", "Non-identifying", "HUE_BRIDGE.ClientID (FK1)", "1:1: FK on HUE_BRIDGE, the side that always participates; UNIQUE (ClientID) keeps it 1:1"),
+    ("HUE_BRIDGE controls LOAD", "HUE_BRIDGE → LOAD", "1 : 0..N", "Non-identifying", "LOAD.BridgeID (FK1)", "1:N: FK goes on the many side"),
 ]
-table(rels, [2.0, 2.6, 0.9, 2.2, 1.8], size=9)
+table(rels, [2.0, 1.95, 0.85, 1.0, 1.85, 1.85], size=8.5)
 
 doc.add_heading("Design notes", level=2)
 for b in [
-    "Scene names are unique per designer: UNIQUE (DesignerID, SceneName). Group names are unique per scene, and Hue device IDs are unique per bridge (shown as UK*).",
+    "Every foreign key is ON DELETE CASCADE, so deleting a parent removes its dependent rows (for example, deleting a scene removes its assignments, loads and groups).",
     "All On and All Off are stored as SCENE rows with IsDefault = TRUE, created for each designer. The app blocks editing and deleting them, and blocks editing or deleting any scene with IsLocked = TRUE.",
     "SCENE_LOAD.Color and .Brightness are NULL when the load uses its light group's setting. A non-NULL value overrides the group (UC-6, UC-7).",
     "Transition time is stored per client per scene in SCENE_ASSIGNMENT.TransitionTime (0–600 seconds, default 2), as the Architectural Design requires (UC-4).",
-    "SCENE.PreviousVersion keeps a JSON snapshot of the last saved version, so Undo can restore it after a save (UC-11). One-step undo before saving lives only in the editor and is not stored.",
-    "HUE_BRIDGE.HueAppKey stores the application key the bridge issues when its link button is pressed. The app needs it to call the Hue API, and it is encrypted at rest.",
-    "LIGHT_GROUP_LOAD carries SceneID so the database itself guarantees a grouped load is in the group's scene: composite FKs point to LIGHT_GROUP (GroupID, SceneID) and SCENE_LOAD (SceneID, LoadID). UNIQUE (SceneID, LoadID) allows at most one group per load in a scene, so the inherited color is never ambiguous. Removing a load from a scene removes its group membership too.",
-    "Scene names are unique per designer, so the client's Home screen shows the designer's name when a client has scenes from more than one designer.",
-    "Undo after save runs in one transaction: it swaps the current version with PreviousVersion and skips any load that is no longer on the bridge.",
-    "Bridge sync upserts loads on (BridgeID, HueDeviceID) instead of deleting and re-creating them, so re-pairing a bridge does not remove loads from saved scenes.",
+    "SCENE.PreviousVersion keeps a JSON snapshot of the last saved version so Undo can restore it after a save (UC-11). Undo runs in one transaction and skips any load that is no longer on the bridge.",
+    "LIGHT_GROUP_LOAD carries SceneID so the database guarantees a grouped load is in the group's scene (FK1 to LIGHT_GROUP, FK2 to SCENE_LOAD). Its PK (SceneID, LoadID) allows at most one group per load in a scene, so the inherited color is never ambiguous.",
+    "Bridge sync upserts loads on UNIQUE (BridgeID, HueDeviceID) instead of deleting and re-creating them, so re-pairing a bridge does not remove loads from saved scenes.",
 ]:
     bullet(b)
 
 # ---------------------------------------------------------------- data dictionary
-doc.add_page_break()
-doc.add_heading("2. Database Dictionary", level=1)
+doc.add_heading("2. Database Dictionary", level=1).paragraph_format.page_break_before = True
 para(
-    "Target DBMS: PostgreSQL. All IDs are INT GENERATED ALWAYS AS IDENTITY. TIMESTAMPTZ values are "
-    "stored in UTC. Colors are 7-character hex strings (#RRGGBB) checked with "
-    "CHECK (col ~ '^#[0-9A-Fa-f]{6}$'). Key column: PK primary key, FK foreign key, UK unique.",
-    after=8,
+    "Produced during physical database design. DBMS: PostgreSQL, UTF-8 encoding. There is one table per entity, and "
+    "each row is one field (column). Column meanings:",
+    after=4,
 )
-H = ("Column", "Data type", "Key", "Null", "Default", "Constraints / description")
-W = [1.55, 1.55, 0.6, 0.5, 0.95, 4.35]
+for b in [
+    "Primary and foreign keys are shown in the ERD (section 1). Foreign-key and unique rules are listed under Acceptable values / validation.",
+    "Size: the maximum number of characters for text types, or the storage size in bytes (B) for fixed-size types.",
+    "Req: Y when the app must supply a value on insert. N when the value is generated (identity), has a default, or is optional.",
+    "Null: Y when the column accepts NULL.",
+    "Acceptable values / validation: the allowed range and the database CHECK, UNIQUE or FOREIGN KEY rule that enforces it.",
+    "Every ID is INT GENERATED ALWAYS AS IDENTITY. Timestamps are TIMESTAMPTZ stored in UTC. Colors are #RRGGBB hex strings.",
+]:
+    bullet(b)
+para(after=4)
+
+H = ("Field name", "Data type", "Size", "Data format", "Req", "Null",
+     "Acceptable values / validation", "Description", "Example")
+W = [1.3, 0.92, 0.52, 0.9, 0.4, 0.4, 1.88, 2.18, 1.0]
+TS = "YYYY-MM-DD hh:mm:ss+00"
+ID_RULE = "1 – 2,147,483,647; generated by the database"
+
+
+def person(entity, idcol, who, ex):
+    first, last, email, gid, rid = ex
+    return [
+        (idcol, "INT", "4 B", "Integer", "PK", "N", "N", "identity", ID_RULE, f"Unique ID of the {who}.", rid),
+        ("GoogleID", "VARCHAR", "255", "Digit string", "", "Y", "N", "—", "UNIQUE; value returned by Google", "Google account subject ID; matches the user on later sign-ins (UC-1).", gid),
+        ("Email", "VARCHAR", "254", "name@domain, lowercase", "", "Y", "N", "—", "UNIQUE; CHECK (Email = lower(Email))", "Google account email" + ("; used to search for the client (UC-12)." if entity == "CLIENT" else "."), email),
+        ("FirstName", "VARCHAR", "50", "Text", "", "Y", "N", "—", "1–50 characters", "First name from the Google profile.", first),
+        ("MiddleName", "VARCHAR", "50", "Text", "", "N", "Y", "NULL", "0–50 characters", "Optional middle name.", "—"),
+        ("LastName", "VARCHAR", "50", "Text", "", "Y", "N", "—", "1–50 characters", "Last name from the Google profile.", last),
+        ("Avatar", "VARCHAR", "2048", "https:// URL", "", "N", "Y", "NULL", "Valid https URL", "Google profile photo.", "https://lh3.googleusercontent.com/a/ACg8ocJx"),
+        ("AccountCreationDate", "TIMESTAMPTZ", "8 B", TS, "", "N", "N", "now()", "Valid timestamp", "Time of first sign-in.", "2026-10-05 14:32:10+00"),
+        ("LastLoginDate", "TIMESTAMPTZ", "8 B", TS, "", "N", "Y", "NULL", "≥ AccountCreationDate (set by app)", "Updated on every successful sign-in.", "2026-11-10 09:15:42+00"),
+    ]
+
 
 DD = [
-    ("DESIGNER", "A lighting designer. Signs in with Google, creates scenes and assigns them to clients.", [
-        ("DesignerID", "INT", "PK", "No", "identity", "Surrogate key."),
-        ("GoogleID", "VARCHAR(255)", "UK", "No", "—", "Google account subject ID returned at sign-in; matches the user on later logins (UC-1)."),
-        ("Email", "VARCHAR(254)", "UK", "No", "—", "Google account email; CHECK (Email = lower(Email))."),
-        ("FirstName", "VARCHAR(50)", "", "No", "—", "From the Google profile."),
-        ("MiddleName", "VARCHAR(50)", "", "Yes", "NULL", "Optional."),
-        ("LastName", "VARCHAR(50)", "", "No", "—", "From the Google profile."),
-        ("Avatar", "VARCHAR(2048)", "", "Yes", "NULL", "URL of the Google profile photo."),
-        ("AccountCreationDate", "TIMESTAMPTZ", "", "No", "now()", "Time of first sign-in."),
-        ("LastLoginDate", "TIMESTAMPTZ", "", "Yes", "NULL", "Updated on every successful sign-in."),
-    ]),
-    ("CLIENT", "A client (home or business owner) who operates the scenes assigned to them. Designers find clients by Google email (UC-12).", [
-        ("ClientID", "INT", "PK", "No", "identity", "Surrogate key."),
-        ("GoogleID", "VARCHAR(255)", "UK", "No", "—", "Google account subject ID."),
-        ("Email", "VARCHAR(254)", "UK", "No", "—", "Google account email; CHECK (Email = lower(Email)). Used to search for the client."),
-        ("FirstName", "VARCHAR(50)", "", "No", "—", "From the Google profile."),
-        ("MiddleName", "VARCHAR(50)", "", "Yes", "NULL", "Optional."),
-        ("LastName", "VARCHAR(50)", "", "No", "—", "From the Google profile."),
-        ("Avatar", "VARCHAR(2048)", "", "Yes", "NULL", "URL of the Google profile photo."),
-        ("AccountCreationDate", "TIMESTAMPTZ", "", "No", "now()", "Time of first sign-in."),
-        ("LastLoginDate", "TIMESTAMPTZ", "", "Yes", "NULL", "Updated on every successful sign-in."),
-    ]),
+    ("DESIGNER", "A lighting designer. Signs in with Google, creates scenes and assigns them to clients.",
+     person("DESIGNER", "DesignerID", "designer", ("Jane", "Lee", "jane.lee@gmail.com", "109876543210987654321", "1024"))),
+    ("CLIENT", "A client (home or business owner) who operates the scenes assigned to them.",
+     person("CLIENT", "ClientID", "client", ("Sam", "Patel", "sam.patel@gmail.com", "114455667788990011223", "2048"))),
     ("SCENE", "A named lighting configuration (a zone, area or place) created by one designer.", [
-        ("SceneID", "INT", "PK", "No", "identity", "Surrogate key."),
-        ("DesignerID", "INT", "FK", "No", "—", "References DESIGNER(DesignerID) ON DELETE CASCADE. The designer who created the scene."),
-        ("SceneName", "VARCHAR(100)", "UK*", "No", "—", "UNIQUE (DesignerID, SceneName); CHECK (btrim(SceneName) <> ''). Checked again on every save (UC-10)."),
-        ("Description", "VARCHAR(500)", "", "Yes", "NULL", "Optional description shown on scene cards."),
-        ("IsDefault", "BOOLEAN", "", "No", "FALSE", "TRUE for the built-in All On / All Off scenes, which cannot be edited or deleted."),
-        ("IsLocked", "BOOLEAN", "", "No", "FALSE", "A locked scene must be unlocked before it can be edited or deleted."),
-        ("CreatedDate", "TIMESTAMPTZ", "", "No", "now()", "When the scene was created."),
-        ("LastModifiedDate", "TIMESTAMPTZ", "", "No", "now()", "Set on every save."),
-        ("PreviousVersion", "JSONB", "", "Yes", "NULL", "Snapshot of the previous saved version (loads, groups, settings) for Undo after save (UC-11)."),
+        ("SceneID", "INT", "4 B", "Integer", "PK", "N", "N", "identity", ID_RULE, "Unique ID of the scene.", "5012"),
+        ("DesignerID", "INT", "4 B", "Integer", "FK1", "Y", "N", "—", "Must exist in DESIGNER.DesignerID", "Designer who created the scene.", "1024"),
+        ("SceneName", "VARCHAR", "100", "Text", "", "Y", "N", "—", "1–100 characters, not blank; UNIQUE (DesignerID, SceneName)", "Scene name; checked again on every save (UC-10).", "Living Room Evening"),
+        ("Description", "VARCHAR", "500", "Text", "", "N", "Y", "NULL", "0–500 characters", "Optional note shown on scene cards.", "Warm, dim light for movies"),
+        ("IsDefault", "BOOLEAN", "1 B", "TRUE / FALSE", "", "N", "N", "FALSE", "TRUE | FALSE", "TRUE for the built-in All On / All Off scenes, which cannot be edited or deleted.", "FALSE"),
+        ("IsLocked", "BOOLEAN", "1 B", "TRUE / FALSE", "", "N", "N", "FALSE", "TRUE | FALSE", "A locked scene must be unlocked before it can be edited or deleted.", "FALSE"),
+        ("CreatedDate", "TIMESTAMPTZ", "8 B", TS, "", "N", "N", "now()", "Valid timestamp", "When the scene was created.", "2026-10-12 18:04:55+00"),
+        ("LastModifiedDate", "TIMESTAMPTZ", "8 B", TS, "", "N", "N", "now()", "≥ CreatedDate (set by app)", "Set on every save.", "2026-11-02 20:11:03+00"),
+        ("PreviousVersion", "JSONB", "Varies", "JSON object", "", "N", "Y", "NULL", "Valid JSON: {loads, groups, settings}", "Snapshot of the previous saved version for Undo after save (UC-11).", "{\"loads\":[{\"id\":77,\"on\":true}], \"groups\":[]}"),
     ]),
-    ("SCENE_ASSIGNMENT", "Junction table for Scene ‘Assigned To’ Client (M:N). Holds the settings each client keeps for a scene.", [
-        ("SceneID", "INT", "PK, FK", "No", "—", "References SCENE(SceneID) ON DELETE CASCADE."),
-        ("ClientID", "INT", "PK, FK", "No", "—", "References CLIENT(ClientID) ON DELETE CASCADE."),
-        ("AssignedDate", "TIMESTAMPTZ", "", "No", "now()", "When the designer assigned the scene (UC-13)."),
-        ("TransitionTime", "SMALLINT", "", "No", "2", "Fade time in seconds; CHECK (TransitionTime BETWEEN 0 AND 600) (UC-4)."),
-        ("IsFavorite", "BOOLEAN", "", "No", "FALSE", "Client has pinned the scene as a favorite."),
+    ("SCENE_ASSIGNMENT", "Junction table for the M:N relationship Scene ‘assigned to’ Client. Holds the settings each client keeps for a scene.", [
+        ("SceneID", "INT", "4 B", "Integer", "PK, FK1", "Y", "N", "—", "Must exist in SCENE.SceneID", "Scene being assigned.", "5012"),
+        ("ClientID", "INT", "4 B", "Integer", "PK, FK2", "Y", "N", "—", "Must exist in CLIENT.ClientID; (SceneID, ClientID) unique as PK", "Client who receives the scene.", "2048"),
+        ("AssignedDate", "TIMESTAMPTZ", "8 B", TS, "", "N", "N", "now()", "Valid timestamp", "When the designer assigned the scene (UC-13).", "2026-10-20 16:45:00+00"),
+        ("TransitionTime", "SMALLINT", "2 B", "NNN (seconds)", "", "N", "N", "2", "0–600; CHECK (TransitionTime BETWEEN 0 AND 600)", "Fade time in seconds this client uses for the scene (UC-4).", "5"),
+        ("IsFavorite", "BOOLEAN", "1 B", "TRUE / FALSE", "", "N", "N", "FALSE", "TRUE | FALSE", "Client has pinned the scene as a favorite.", "TRUE"),
     ]),
     ("LIGHT_GROUP", "A named set of loads inside one scene that share one color and brightness (‘load group’, UC-9).", [
-        ("GroupID", "INT", "PK", "No", "identity", "Surrogate key."),
-        ("SceneID", "INT", "FK", "No", "—", "References SCENE(SceneID) ON DELETE CASCADE (Scene ‘Has’ Light Group)."),
-        ("GroupName", "VARCHAR(100)", "UK*", "No", "—", "UNIQUE (SceneID, GroupName); also UNIQUE (GroupID, SceneID) as the target of LIGHT_GROUP_LOAD's composite FK."),
-        ("GroupColor", "CHAR(7)", "", "No", "'#FFF7E8'", "CHECK (GroupColor ~ '^#[0-9A-Fa-f]{6}$'). Applied to member loads; default near-white."),
-        ("GroupBrightness", "SMALLINT", "", "No", "100", "Percent; CHECK (GroupBrightness BETWEEN 0 AND 100)."),
+        ("GroupID", "INT", "4 B", "Integer", "PK", "N", "N", "identity", ID_RULE + "; UNIQUE (GroupID, SceneID) is the target of LIGHT_GROUP_LOAD FK1", "Unique ID of the group.", "301"),
+        ("SceneID", "INT", "4 B", "Integer", "FK1", "Y", "N", "—", "Must exist in SCENE.SceneID", "Scene the group belongs to.", "5012"),
+        ("GroupName", "VARCHAR", "100", "Text", "", "Y", "N", "—", "1–100 characters; UNIQUE (SceneID, GroupName)", "Group name shown in the editor.", "Ceiling cans"),
+        ("GroupColor", "CHAR", "7", "#RRGGBB", "", "N", "N", "'#FFF7E8'", "CHECK (GroupColor ~ '^#[0-9A-Fa-f]{6}$')", "Color applied to the group's loads (default near-white).", "#FFB46B"),
+        ("GroupBrightness", "SMALLINT", "2 B", "NNN (%)", "", "N", "N", "100", "0–100; CHECK (GroupBrightness BETWEEN 0 AND 100)", "Brightness applied to the group's loads, in percent.", "65"),
     ]),
-    ("SCENE_LOAD", "Junction table for Scene ‘Includes’ Load (M:N). Stores each load's setting within a scene.", [
-        ("SceneID", "INT", "PK, FK", "No", "—", "References SCENE(SceneID) ON DELETE CASCADE."),
-        ("LoadID", "INT", "PK, FK", "No", "—", "References LOAD(LoadID) ON DELETE CASCADE."),
-        ("Color", "CHAR(7)", "", "Yes", "NULL", "CHECK (Color ~ '^#[0-9A-Fa-f]{6}$'). NULL = use the light group's color (near-white if the load has no group)."),
-        ("Brightness", "SMALLINT", "", "Yes", "NULL", "CHECK (Brightness BETWEEN 0 AND 100). NULL = use the light group's brightness."),
-        ("IsOn", "BOOLEAN", "", "No", "TRUE", "FALSE keeps the load in the scene with its light off (UC-7)."),
+    ("SCENE_LOAD", "Junction table for the M:N relationship Scene ‘includes’ Load. Stores each load's setting within a scene.", [
+        ("SceneID", "INT", "4 B", "Integer", "PK, FK1", "Y", "N", "—", "Must exist in SCENE.SceneID", "Scene that includes the load.", "5012"),
+        ("LoadID", "INT", "4 B", "Integer", "PK, FK2", "Y", "N", "—", "Must exist in LOAD.LoadID", "Load included in the scene.", "77"),
+        ("Color", "CHAR", "7", "#RRGGBB", "", "N", "Y", "NULL", "NULL or CHECK (Color ~ '^#[0-9A-Fa-f]{6}$')", "Per-load color; NULL = use the group's color, or near-white with no group (UC-6).", "#FF8A3D"),
+        ("Brightness", "SMALLINT", "2 B", "NNN (%)", "", "N", "Y", "NULL", "NULL or 0–100; CHECK (Brightness BETWEEN 0 AND 100)", "Per-load brightness; NULL = use the group's brightness (UC-7).", "40"),
+        ("IsOn", "BOOLEAN", "1 B", "TRUE / FALSE", "", "N", "N", "TRUE", "TRUE | FALSE", "FALSE keeps the load in the scene with its light off (UC-7).", "TRUE"),
     ]),
-    ("LIGHT_GROUP_LOAD", "Junction table for Light Group ‘Groups’ Load (M:N). SceneID ties each membership to a load that is already in the group's scene.", [
-        ("GroupID", "INT", "PK, FK", "No", "—", "With SceneID: FK (GroupID, SceneID) → LIGHT_GROUP(GroupID, SceneID) ON DELETE CASCADE. Deleting a group keeps its loads in the scene."),
-        ("LoadID", "INT", "PK, FK", "No", "—", "With SceneID: FK (SceneID, LoadID) → SCENE_LOAD(SceneID, LoadID) ON DELETE CASCADE."),
-        ("SceneID", "INT", "FK", "No", "—", "Scene of the group and load. UNIQUE (SceneID, LoadID): a load is in at most one group per scene."),
+    ("LIGHT_GROUP_LOAD", "Junction table for the M:N relationship Light Group ‘groups’ Load (a load can be in a different group in each scene). Its PK is the SCENE_LOAD key, so each load in a scene has at most one group.", [
+        ("SceneID", "INT", "4 B", "Integer", "PK, FK1, FK2", "Y", "N", "—", "Same scene as the group and the load; (SceneID, LoadID) unique as PK", "Scene of the group and the load.", "5012"),
+        ("LoadID", "INT", "4 B", "Integer", "PK, FK2", "Y", "N", "—", "With SceneID, must exist in SCENE_LOAD (SceneID, LoadID)", "Load that is grouped.", "77"),
+        ("GroupID", "INT", "4 B", "Integer", "FK1", "Y", "N", "—", "With SceneID, must exist in LIGHT_GROUP (GroupID, SceneID)", "Group the load belongs to. Deleting a group keeps its loads in the scene.", "301"),
     ]),
     ("LOAD", "A single light (Hue device) reached through a Hue Bridge.", [
-        ("LoadID", "INT", "PK", "No", "identity", "Surrogate key."),
-        ("BridgeID", "INT", "FK", "No", "—", "References HUE_BRIDGE(BridgeID) ON DELETE CASCADE (Load ‘Controlled By’ Hue Bridge)."),
-        ("HueDeviceID", "VARCHAR(64)", "UK*", "No", "—", "Light ID from the Hue API; UNIQUE (BridgeID, HueDeviceID)."),
-        ("LoadName", "VARCHAR(100)", "", "No", "—", "Display name, synced from the Hue app."),
+        ("LoadID", "INT", "4 B", "Integer", "PK", "N", "N", "identity", ID_RULE, "Unique ID of the load.", "77"),
+        ("BridgeID", "INT", "4 B", "Integer", "FK1", "Y", "N", "—", "Must exist in HUE_BRIDGE.BridgeID", "Bridge that controls the load.", "12"),
+        ("HueDeviceID", "VARCHAR", "64", "UUID (Hue API v2)", "", "Y", "N", "—", "UNIQUE (BridgeID, HueDeviceID)", "Light ID from the Hue API, used to send commands.", "3f2a9c1e-8b7d-4e21-9a55-0c6d7e8f9a10"),
+        ("LoadName", "VARCHAR", "100", "Text", "", "Y", "N", "—", "1–100 characters", "Display name, synced from the Hue app.", "Kitchen Pendant 1"),
     ]),
-    ("HUE_BRIDGE", "The client's Philips Hue Bridge (Client ‘Owns’ Hue Bridge, 1:1).", [
-        ("BridgeID", "INT", "PK", "No", "identity", "Surrogate key."),
-        ("ClientID", "INT", "FK, UK", "No", "—", "References CLIENT(ClientID) ON DELETE CASCADE. UNIQUE enforces one bridge per client."),
-        ("BridgeAddress", "VARCHAR(255)", "", "No", "—", "IP address or host name of the bridge on the client's network."),
-        ("ConnectionStatus", "VARCHAR(20)", "", "No", "'Connecting'", "CHECK IN ('Connecting', 'Connected', 'Unreachable'); drives the Connecting / Error states."),
-        ("LastErrorMessage", "VARCHAR(500)", "", "Yes", "NULL", "Last Hue API error, shown to the client in the Error state."),
-        ("LastSyncDate", "TIMESTAMPTZ", "", "Yes", "NULL", "Last time the list of loads was synced from the bridge."),
-        ("HueAppKey", "VARCHAR(64)", "", "Yes", "NULL", "Application key issued by the bridge (link button); encrypted at rest. NULL until paired."),
+    ("HUE_BRIDGE", "The client's Philips Hue Bridge (Client ‘owns’ Hue Bridge, 1:1).", [
+        ("BridgeID", "INT", "4 B", "Integer", "PK", "N", "N", "identity", ID_RULE, "Unique ID of the bridge.", "12"),
+        ("ClientID", "INT", "4 B", "Integer", "FK1", "Y", "N", "—", "Must exist in CLIENT.ClientID; UNIQUE, so one bridge per client", "Client who owns the bridge.", "2048"),
+        ("BridgeAddress", "VARCHAR", "255", "IPv4 or host name", "", "Y", "N", "—", "Non-empty; IPv4 address or host name (checked by the app)", "Address the app uses to reach the bridge.", "192.168.1.42"),
+        ("ConnectionStatus", "VARCHAR", "20", "Text (enum)", "", "N", "N", "'Connecting'", "CHECK IN ('Connecting', 'Connected', 'Unreachable')", "Drives the Connecting / Error states.", "Connected"),
+        ("LastErrorMessage", "VARCHAR", "500", "Text", "", "N", "Y", "NULL", "0–500 characters", "Last Hue API error, shown in the Error state.", "Bridge did not respond"),
+        ("LastSyncDate", "TIMESTAMPTZ", "8 B", TS, "", "N", "Y", "NULL", "Valid timestamp", "Last time the list of loads was synced from the bridge.", "2026-11-10 09:16:03+00"),
+        ("HueAppKey", "VARCHAR", "64", "Alphanumeric token", "", "N", "Y", "NULL", "Up to 64 characters, as issued by the bridge on link-button press; never sent to the browser", "Application key the app needs for Hue API calls; NULL until paired.", "(secret, not shown)"),
     ]),
 ]
 for i, (name, desc, cols) in enumerate(DD, 1):
-    doc.add_heading(f"2.{i} {name}", level=2)
-    para(desc, after=4)
-    table([H] + list(cols), W, size=8.5, mono_cols=(0, 1))
+    doc.add_heading(f"2.{i} {name}", level=2).paragraph_format.keep_with_next = True
+    para(desc, after=4).paragraph_format.keep_with_next = True
+    # Key is shown in the ERD; a real default is folded into Acceptable values.
+    rows = [c[:4] + c[5:7] + ((c[8] + (f"; Default: {c[7]}" if c[7] not in ("—", "NULL", "identity") else "")),) + c[9:]
+            for c in cols]
+    table([H] + rows, W, size=7.5, bold_cols=(0,), keep_together=True)
     para(after=4)
+
+doc.add_heading(f"2.{len(DD) + 1} Indexes", level=2)
+para(
+    "PostgreSQL indexes every PRIMARY KEY and UNIQUE constraint automatically but not foreign keys. Each FK below "
+    "is covered by an index whose first column is the FK column. Three extra indexes cover the FKs that are not.",
+    after=4,
+)
+idx = [
+    ("Index", "Table (columns)", "Type", "Used for"),
+    ("PK of each table", "All nine tables (PK columns)", "Unique (PK)", "Lookups and joins by ID"),
+    ("UNIQUE (GoogleID), UNIQUE (Email)", "DESIGNER, CLIENT", "Unique", "Sign-in lookup by Google ID; designer searches clients by email (UC-12)"),
+    ("UNIQUE (DesignerID, SceneName)", "SCENE", "Unique", "Scene-name check on save; also covers FK1 (a designer's scenes)"),
+    ("ix_scene_assignment_client", "SCENE_ASSIGNMENT (ClientID)", "Non-unique", "Client Home screen lists the client's scenes (FK2)"),
+    ("UNIQUE (SceneID, GroupName)", "LIGHT_GROUP", "Unique", "Group-name check; covers FK1 (a scene's groups)"),
+    ("UNIQUE (GroupID, SceneID)", "LIGHT_GROUP", "Unique", "Target of LIGHT_GROUP_LOAD FK1"),
+    ("ix_scene_load_load", "SCENE_LOAD (LoadID)", "Non-unique", "Scenes that use a load; cascade when a load is removed (FK2)"),
+    ("ix_light_group_load_group", "LIGHT_GROUP_LOAD (GroupID, SceneID)", "Non-unique", "List a group's loads; cascade when a group is deleted (FK1). The PK covers FK2"),
+    ("UNIQUE (BridgeID, HueDeviceID)", "LOAD", "Unique", "Upsert during bridge sync; covers FK1 (a bridge's loads)"),
+    ("UNIQUE (ClientID)", "HUE_BRIDGE", "Unique", "One bridge per client; covers FK1"),
+]
+table(idx, [2.3, 2.4, 1.0, 3.8], size=8.5, bold_cols=(0,), keep_together=True)
 
 # ---------------------------------------------------------------- wireframes & mockups
 IPAD = [
@@ -311,6 +351,11 @@ PHONE = [
     ("P4", "Transitioning", "Transition state while the bridge fades the lights; another scene can be chosen."),
     ("P5", "Bridge Error", "Error state: bridge unreachable or Hue API call failed. No auto-retry; Try again reconnects."),
 ]
+# Wireframe-only captions where the wireframe has moved ahead of the mockup.
+WIRE_CAPS = {
+    "P2": "UC-2 Select a Scene and UC-3 Activate / Deactivate. Each assigned scene has its own on/off toggle and a favorite star; Hue Bridge status on top.",
+    "P5": "Error state: bridge unreachable or Hue API call failed. Scene toggles are disabled until the bridge reconnects. No auto-retry; Try again reconnects.",
+}
 
 
 def ipad_pages(prefix):
@@ -333,6 +378,8 @@ def phone_page(prefix):
         set_cell(c0, f"{code} · {title}", bold=True, size=9.5)
         c1.paragraphs[0].add_run().add_picture(str(IMG / f"{prefix}-{code}.png"), width=Inches(1.75))
         c1.paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.CENTER
+        if prefix == "wire":
+            cap = WIRE_CAPS.get(code, cap)
         set_cell(c2, cap, size=8, color=MUTED)
     fix_grid(t, [1.9] * 5)
 

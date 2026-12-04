@@ -1,0 +1,37 @@
+.pio/build/esp32dev/libb0c/Hash/SHA3Builder.cpp.o: \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32/libraries/Hash/src/SHA3Builder.cpp \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32/cores/esp32/esp32-hal-log.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/esp_timer/include/esp_timer.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/newlib/platform_include/stdio.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/esp_common/include/esp_err.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/esp_common/include/esp_compiler.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/esp_hw_support/include/esp_etm.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/esp_rom/esp32/include/esp32/rom/ets_sys.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/log/include/esp_log.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/esp_rom/include/esp_rom_sys.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/soc/esp32/include/soc/reset_reasons.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/soc/esp32/include/soc/soc_caps.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/log/include/esp_log_config.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/log/include/esp_log_level.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/esp_common/include/esp_assert.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/log/include/esp_log_color.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/log/include/esp_log_buffer.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/log/include/esp_log_timestamp.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/log/include/esp_log_write.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/log/include/esp_log_format.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/log/include/esp_log_args.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/esp_common/include/esp_macros.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/esp_common/include/esp_assert.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/log/include/esp_log_attr.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/esp_common/include/esp_attr.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/log/include/esp_private/log_attr.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32/libraries/Hash/src/SHA3Builder.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32/cores/esp32/WString.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32/cores/esp32/pgmspace.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/newlib/platform_include/ctype.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32/cores/esp32/Stream.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32/cores/esp32/Print.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32/cores/esp32/WString.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32/cores/esp32/Printable.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32/cores/esp32/HashBuilder.h \
+ /Users/nootnoot/.platformio/packages/framework-arduinoespressif32/cores/esp32/HEXBuilder.h
