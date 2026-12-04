@@ -50,7 +50,7 @@ NEXT_PUBLIC_BRIDGE_ID=daisy-demo-01
 
 **ESP32** (`firmware/daisy-bridge/include/secrets.h`, copied from `secrets.example.h`):
 - the broker address, port 8883, `daisy-device` and its password
-- the full text of `emqxsl-ca.crt` pasted into `MQTT_CA_PEM`
+- nothing for the certificate: the firmware already has EMQX's root (DigiCert Global Root G2, the same file as `emqxsl-ca.crt`). Paste a CA into `MQTT_CA_PEM` only if you switch brokers
 - the phone hotspot's Wi-Fi name and password (2.4 GHz)
 
 ## 5. Check it works

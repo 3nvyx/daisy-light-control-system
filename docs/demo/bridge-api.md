@@ -60,6 +60,7 @@ There's a managed MQTT broker; the provider isn't fixed, so nothing here may dep
 - `path` is the same string as the Hue REST path after `/api/<username>`.
 - The bridge applies all `ops` in one go: every fade in a batch starts at the same instant, so a scene activation looks atomic.
 - Allowed paths are `/lights/<id>/state` and `/groups/0/action`. Anything else is rejected in `ack`.
+- A batch holds at most **16** ops. A larger batch is rejected whole in `ack`, and nothing is applied. (A scene needs at most 5.)
 
 ### `ack` payload
 ```json
