@@ -26,7 +26,7 @@ export function LightPanel({
   groups: DraftGroup[];
   readOnly: boolean;
   blinking: boolean;
-  /** False when no bridge is chosen: there is no real light to flash. */
+  /** False when there is no bridge to send to: there is no real light to flash. */
   canBlink: boolean;
   onChange: (patch: Partial<DraftLoad>) => void;
   onAdd: () => void;
@@ -69,8 +69,8 @@ export function LightPanel({
           <h2 id={`${id}-title`} className="text-[20px] font-bold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere]">
             {light.name}
           </h2>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">
-            {light.supportsColor ? "Colour light" : "White light"}, Hue {light.hueDeviceId}
+          <p className="mt-0.5 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+            {light.supportsColor ? "Colour light" : "White light"} on {light.bridgeName}, Hue {light.hueDeviceId}
           </p>
         </div>
         {load && (

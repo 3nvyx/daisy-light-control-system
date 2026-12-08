@@ -12,13 +12,22 @@ import {
   listLightRows,
   listSceneLoadRows,
   listSceneMeta,
+  listSceneNames,
   type DesignerSceneLoadRow,
+  type LightRow,
   type SceneMeta,
 } from "@/lib/db/designer-queries";
 import { resolveSceneLoads, sceneBanner, sceneSwatch } from "@/lib/scene";
 import { requireDesigner } from "@/lib/session";
-import { BRIDGE_COOKIE } from "./bridge-cookie";
-import type { DesignerBridge, DesignerClient, DesignerLight, DesignerSceneSummary, SceneForEditor } from "./types";
+import { BRIDGE_COOKIE, decodeBridgeCookie } from "./bridge-cookie";
+import {
+  lightKey,
+  type DesignerBridge,
+  type DesignerClient,
+  type DesignerLight,
+  type DesignerSceneSummary,
+  type SceneForEditor,
+} from "./types";
 
 // Server-only getters for the designer pages. Each one checks the caller is the signed-in designer.
 
@@ -29,13 +38,6 @@ export const requireDesignerId = cache(async (): Promise<number> => {
   if (id === null) redirect("/");
   return id;
 });
-
-/** Lights on the chosen bridge the designer can use, one per HueDeviceID. */
-export async function listDesignerLights(): Promise<DesignerLight[]> {
-  await requireDesignerId();
-  const address = await selectedBridgeAddress();
-  return (await listLightRows(address)).map((l) => ({ ...l, supportsColor: COLOR_LIGHT_IDS.has(l.hueDeviceId) }));
-}
 
 /** The bridges the designer can work on: one per BridgeAddress, named, with the clients whose bridge it is. */
 export const listDesignerBridges = cache(async (): Promise<DesignerBridge[]> => {
@@ -49,23 +51,70 @@ export const listDesignerBridges = cache(async (): Promise<DesignerBridge[]> => 
 });
 
 /**
- * The bridge chosen in the Scenes page's menu (a cookie), or null when none is chosen (or it no longer exists).
- * With none chosen, reads fall back to the lowest BridgeID's rows (every bridge has the same lights).
+ * The bridges selected in the Scenes page's menu (a cookie), in listDesignerBridges order. Addresses that no
+ * longer exist are dropped; [] when none is selected.
  */
-export const selectedBridgeAddress = cache(async (): Promise<string | null> => {
+export const selectedBridgeAddresses = cache(async (): Promise<string[]> => {
   const [bridges, jar] = await Promise.all([listDesignerBridges(), cookies()]);
-  const chosen = jar.get(BRIDGE_COOKIE)?.value;
-  return bridges.find((b) => b.address === chosen)?.address ?? null;
+  const chosen = new Set(decodeBridgeCookie(jar.get(BRIDGE_COOKIE)?.value));
+  return bridges.filter((b) => chosen.has(b.address)).map((b) => b.address);
 });
+
+/** Orders bridge addresses as listDesignerBridges does (unknown ones last). */
+async function bridgeOrder(): Promise<(address: string) => number> {
+  const index = new Map((await listDesignerBridges()).map((b, i) => [b.address, i]));
+  return (address) => index.get(address) ?? Number.MAX_SAFE_INTEGER;
+}
+
+const byHueDeviceId = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+
+/**
+ * The lights on the bridges at `addresses`, one per bridge address and HueDeviceID: by bridge (listDesignerBridges
+ * order), then HueDeviceID in numeric order. Named from the bridge's lowest BridgeID's LOAD row.
+ */
+export async function listDesignerLights(addresses: string[]): Promise<DesignerLight[]> {
+  await requireDesignerId();
+  const unique = [...new Set(addresses)];
+  if (unique.length === 0) return [];
+  const [rows, bridges, order] = await Promise.all([listLightRows(unique), listDesignerBridges(), bridgeOrder()]);
+  const bridgeName = new Map(bridges.map((b) => [b.address, b.name]));
+  return rows
+    .map((l) => ({
+      key: lightKey(l.bridgeAddress, l.hueDeviceId),
+      bridgeAddress: l.bridgeAddress,
+      bridgeName: bridgeName.get(l.bridgeAddress) ?? l.bridgeAddress,
+      hueDeviceId: l.hueDeviceId,
+      name: l.name,
+      supportsColor: COLOR_LIGHT_IDS.has(l.hueDeviceId),
+    }))
+    .sort((a, b) => order(a.bridgeAddress) - order(b.bridgeAddress) || byHueDeviceId(a.hueDeviceId, b.hueDeviceId));
+}
+
+/**
+ * The lights the scene editor offers: the selected bridges' plus every bridge in `sceneBridgeAddresses` (the
+ * bridges a saved scene already uses, so saving never drops its lights on a bridge that isn't selected).
+ */
+export async function listEditorLights(sceneBridgeAddresses: string[] = []): Promise<DesignerLight[]> {
+  const selected = await selectedBridgeAddresses();
+  return listDesignerLights([...selected, ...sceneBridgeAddresses]);
+}
+
+/** Every one of the designer's scene names, whatever bridges they use (names are unique per designer). */
+export async function listDesignerSceneNames(): Promise<string[]> {
+  return listSceneNames(await requireDesignerId());
+}
 
 type Preview = Pick<DesignerSceneSummary, "lightCount" | "onCount" | "swatch" | "banner">;
 
-/** Light counts, swatch and banner. All On / All Off have no SCENE_LOAD rows: they count every light. */
-function preview(scene: Pick<SceneMeta, "name" | "isDefault">, rows: DesignerSceneLoadRow[], lightIds: string[]): Preview {
+/**
+ * Light counts, swatch and banner from `rows`. All On / All Off have no SCENE_LOAD rows: they count
+ * `builtInLights`, every light on the bridges being previewed.
+ */
+function preview(scene: Pick<SceneMeta, "name" | "isDefault">, rows: DesignerSceneLoadRow[], builtInLights: LightRow[]): Preview {
   if (scene.isDefault) {
     const allOn = scene.name !== "All Off";
-    const lit = allOn ? lightIds.map((hueDeviceId) => ({ hueDeviceId, on: true, color: NEAR_WHITE, brightness: 100 })) : [];
-    return { lightCount: lightIds.length, onCount: lit.length, swatch: sceneSwatch(lit), banner: sceneBanner(lit) };
+    const lit = allOn ? builtInLights.map(({ hueDeviceId }) => ({ hueDeviceId, on: true, color: NEAR_WHITE, brightness: 100 })) : [];
+    return { lightCount: builtInLights.length, onCount: lit.length, swatch: sceneSwatch(lit), banner: sceneBanner(lit) };
   }
   const resolved = resolveSceneLoads(rows);
   return {
@@ -76,21 +125,49 @@ function preview(scene: Pick<SceneMeta, "name" | "isDefault">, rows: DesignerSce
   };
 }
 
-/** Previews of all the designer's scenes, by SceneID. */
-async function scenePreviews(designerId: number, scenes: SceneMeta[]): Promise<Map<number, Preview>> {
-  const address = await selectedBridgeAddress();
-  const [rows, lights] = await Promise.all([listSceneLoadRows(designerId, address), listLightRows(address)]);
-  const lightIds = lights.map((l) => l.hueDeviceId);
-  const bySceneId = Map.groupBy(rows, (r) => r.sceneId);
-  return new Map(scenes.map((s) => [s.sceneId, preview(s, bySceneId.get(s.sceneId) ?? [], lightIds)]));
+type SceneLights = { rows: DesignerSceneLoadRow[]; bridgeAddresses: string[] };
+
+/** Every one of the designer's scenes' lights on every bridge, by SceneID, with the bridges each one uses. */
+async function sceneLights(designerId: number): Promise<Map<number, SceneLights>> {
+  const [rows, order] = await Promise.all([listSceneLoadRows(designerId), bridgeOrder()]);
+  return new Map(
+    [...Map.groupBy(rows, (r) => r.sceneId)].map(([sceneId, sceneRows]) => [
+      sceneId,
+      {
+        rows: sceneRows,
+        bridgeAddresses: [...new Set(sceneRows.map((r) => r.bridgeAddress))].sort((a, b) => order(a) - order(b)),
+      },
+    ]),
+  );
 }
 
-/** The scene list: All On, All Off, then the rest by name. */
-export async function listDesignerScenes(): Promise<DesignerSceneSummary[]> {
+const NO_LIGHTS: SceneLights = { rows: [], bridgeAddresses: [] };
+
+/**
+ * Tiles for the scene list. By default only the scenes that matter for the bridges selected on the Scenes page:
+ * built-ins (All On, All Off: the UI decides whether to show them), scenes with no lights yet, and scenes with
+ * at least one light on a selected bridge. With nothing selected that leaves built-ins and empty scenes (the
+ * Scenes page asks the designer to pick a bridge). Previews use the scene's lights on the selected bridges (all
+ * of its lights when it has none there); built-ins count every light on the selected bridges.
+ *
+ * `allBridges`: every scene, previewed from all of its lights, built-ins counting every light on every bridge
+ * (the clients screen, where any scene can be assigned).
+ */
+export async function listDesignerScenes({ allBridges = false }: { allBridges?: boolean } = {}): Promise<DesignerSceneSummary[]> {
   const designerId = await requireDesignerId();
-  const scenes = await listSceneMeta(designerId);
-  const previews = await scenePreviews(designerId, scenes);
-  return scenes.map((s) => ({ ...s, ...previews.get(s.sceneId)! }));
+  const selected = allBridges ? null : await selectedBridgeAddresses();
+  const [scenes, lightsByScene, builtInLights] = await Promise.all([
+    listSceneMeta(designerId),
+    sceneLights(designerId),
+    listLightRows(selected),
+  ]);
+  const onSelected = (address: string) => selected === null || selected.includes(address);
+  return scenes.flatMap((s) => {
+    const { rows, bridgeAddresses } = lightsByScene.get(s.sceneId) ?? NO_LIGHTS;
+    if (!s.isDefault && bridgeAddresses.length > 0 && !bridgeAddresses.some(onSelected)) return [];
+    const shown = rows.filter((r) => onSelected(r.bridgeAddress));
+    return [{ ...s, ...preview(s, shown.length > 0 ? shown : rows, builtInLights), bridgeAddresses }];
+  });
 }
 
 /** One of the designer's scenes, for the editor. Null if it doesn't exist or isn't theirs. */
@@ -99,7 +176,8 @@ export async function getSceneForEditor(sceneId: number): Promise<SceneForEditor
   if (!Number.isInteger(sceneId) || sceneId <= 0) return null;
   const [scene] = await listSceneMeta(designerId, sceneId);
   if (!scene) return null;
-  const { groups, loads } = await getSceneContent(sceneId, await selectedBridgeAddress());
+  // Every bridge the scene uses, not only the selected ones: saving replaces the whole scene.
+  const { groups, loads } = await getSceneContent(sceneId);
   return {
     sceneId: scene.sceneId,
     name: scene.name,
@@ -112,15 +190,22 @@ export async function getSceneForEditor(sceneId: number): Promise<SceneForEditor
   };
 }
 
-/** Every client by name, with bridge status and the designer's scenes assigned to them. */
+/**
+ * Every client by name, with bridge status and the designer's scenes assigned to them. Swatches use all of each
+ * scene's lights (not the Scenes page's bridge selection); built-ins count every light on every bridge.
+ */
 export async function listDesignerClients(): Promise<DesignerClient[]> {
   const designerId = await requireDesignerId();
-  const [clients, assignments, scenes] = await Promise.all([
+  const [clients, assignments, scenes, lightsByScene, allLights] = await Promise.all([
     listClientRows(),
     listAssignmentRows(designerId),
     listSceneMeta(designerId),
+    sceneLights(designerId),
+    listLightRows(),
   ]);
-  const previews = await scenePreviews(designerId, scenes);
+  const previews = new Map(
+    scenes.map((s) => [s.sceneId, preview(s, (lightsByScene.get(s.sceneId) ?? NO_LIGHTS).rows, allLights)]),
+  );
   const sceneById = new Map(scenes.map((s) => [s.sceneId, s]));
   const byClient = Map.groupBy(assignments, (a) => a.clientId);
   return clients.map((c) => ({

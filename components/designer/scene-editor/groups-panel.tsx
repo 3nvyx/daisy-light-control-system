@@ -6,7 +6,7 @@ import { LIMITS, type DesignerLight, type DraftGroup, type DraftLoad } from "@/l
 import { cn } from "@/lib/utils";
 import { ColorPicker } from "./color-picker";
 import { Card, Slider, inputClass, softButton } from "./controls";
-import { GROUP_PRESETS } from "./draft";
+import { GROUP_PRESETS, loadKey } from "./draft";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -30,7 +30,8 @@ export function GroupsPanel({
   onCreate: (name: string, color: string, brightness: number) => void;
   onChange: (key: string, patch: Partial<DraftGroup>) => void;
   onDelete: (group: DraftGroup) => void;
-  onToggleMember: (key: string, hueDeviceId: string) => void;
+  /** (group key, light key) */
+  onToggleMember: (key: string, lightKey: string) => void;
 }) {
   const [creating, setCreating] = useState(false);
 
@@ -62,7 +63,7 @@ export function GroupsPanel({
           <GroupCard
             key={g.key}
             group={g}
-            members={loads.filter((l) => l.groupKey === g.key).map((l) => l.hueDeviceId)}
+            members={loads.filter((l) => l.groupKey === g.key).map(loadKey)}
             lights={lights}
             error={errors[g.key]}
             readOnly={readOnly}
@@ -92,17 +93,43 @@ function GroupCard({
   onToggleMember,
 }: {
   group: DraftGroup;
+  /** Light keys. */
   members: string[];
   lights: DesignerLight[];
   error?: string;
   readOnly: boolean;
   onChange: (patch: Partial<DraftGroup>) => void;
   onDelete: () => void;
-  onToggleMember: (hueDeviceId: string) => void;
+  onToggleMember: (lightKey: string) => void;
 }) {
   const id = useId();
   const [picking, setPicking] = useState(false);
   const label = group.name.trim() || "Unnamed";
+  const bridges: { address: string; name: string; lights: DesignerLight[] }[] = [];
+  for (const l of lights) {
+    const b = bridges.find((x) => x.address === l.bridgeAddress);
+    if (b) b.lights.push(l);
+    else bridges.push({ address: l.bridgeAddress, name: l.bridgeName, lights: [l] });
+  }
+  const chip = (l: DesignerLight) => {
+    const on = members.includes(l.key);
+    return (
+      <button
+        key={l.key}
+        type="button"
+        aria-pressed={on}
+        disabled={readOnly}
+        onClick={() => onToggleMember(l.key)}
+        className={cn(
+          "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-left text-[14px] font-semibold transition-colors [overflow-wrap:anywhere] disabled:cursor-not-allowed disabled:opacity-45",
+          on ? "bg-white text-black" : "bg-white/8 text-foreground hover:bg-white/14",
+        )}
+      >
+        {on && <Check aria-hidden className="size-4 shrink-0" />}
+        {l.name}
+      </button>
+    );
+  };
 
   return (
     <div className="rounded-[20px] bg-white/[0.04] p-4 ring-1 ring-white/[0.06]">
@@ -177,27 +204,19 @@ function GroupCard({
 
       <fieldset className="mt-3">
         <legend className="sr-only">Lights in the {label} group</legend>
-        <div className="flex flex-wrap gap-2">
-          {lights.map((l) => {
-            const on = members.includes(l.hueDeviceId);
-            return (
-              <button
-                key={l.hueDeviceId}
-                type="button"
-                aria-pressed={on}
-                disabled={readOnly}
-                onClick={() => onToggleMember(l.hueDeviceId)}
-                className={cn(
-                  "inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45",
-                  on ? "bg-white text-black" : "bg-white/8 text-foreground hover:bg-white/14",
-                )}
-              >
-                {on && <Check aria-hidden className="size-4" />}
-                {l.name}
-              </button>
-            );
-          })}
-        </div>
+        {/* HueDeviceIDs and names can repeat across bridges: with several bridges, chips sit under their bridge's name. */}
+        {bridges.length > 1 ? (
+          <div className="flex flex-col gap-2.5">
+            {bridges.map((b) => (
+              <div key={b.address} role="group" aria-label={b.name}>
+                <p className="mb-1.5 px-1 text-[12px] font-semibold text-muted-foreground [overflow-wrap:anywhere]">{b.name}</p>
+                <div className="flex flex-wrap gap-2">{b.lights.map(chip)}</div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">{lights.map(chip)}</div>
+        )}
       </fieldset>
     </div>
   );
