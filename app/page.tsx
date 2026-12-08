@@ -33,9 +33,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/">) {
   const errorText = error ? (ERRORS[String(error)] ?? "Sign-in didn’t work. Please try again.") : null;
 
   return (
-    <main className="flex min-h-dvh flex-1 flex-col items-center justify-center bg-background px-6">
+    <main className="flex min-h-dvh flex-1 flex-col items-center justify-center bg-primary px-6">
       <h1 className="sr-only">Sign in to Daisy</h1>
-      <DaisyLogo tone="onLight" className="mb-10 text-[22px] [&>span]:size-11 [&>span]:rounded-[14px] [&_svg]:size-8" />
+      {/* The page is the logo tile's grey, so the mark sits on it directly. */}
+      <DaisyLogo className="mb-10 gap-2.5 text-[22px] [&_svg]:size-10" />
       <div className="w-full max-w-xs" style={{ fontFamily: "Roboto, Arial, sans-serif" }}>
         {errorText && (
           <p role="alert" className="mb-4 rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">
