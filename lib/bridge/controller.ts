@@ -1,7 +1,10 @@
-// Picks between MqttHueBridge and SimulatedBridge per the contract's connection rules:
+// Picks between the live bridge and SimulatedBridge per the contract's connection rules:
 // no heartbeat within 3 s, status "offline", or a >6 s heartbeat gap → simulator; back to live
 // as soon as heartbeats return. Only non-retained `state` messages count as heartbeats (a
 // retained one may be stale), and a missing retained `status` is treated as normal.
+// The live bridge is LocalHueBridge (USB proxy or the board's own HTTP) for a LocalBridgeConfig,
+// else MqttHueBridge (cloud relay). Both emit `state` heartbeats and "online"/"offline" status.
+import { LocalHueBridge, isLocalBridgeConfig, type LocalBridgeConfig } from "./local";
 import { MqttHueBridge, type MqttConfig } from "./mqtt";
 import { SimulatedBridge } from "./simulated";
 import type { BridgeMode, BridgeSnapshot, HueOp } from "./types";
@@ -11,16 +14,23 @@ const MAX_GAP_MS = 6000;
 
 export type BridgeError = { message: string; demo?: boolean };
 
+export type LiveConfig = MqttConfig | LocalBridgeConfig;
+
+/** How the live bridge is reached: the cloud relay, or plain HTTP on this computer/network. */
+export type Transport = "mqtt" | "local";
+
 export type ControllerState = {
   mode: BridgeMode;
   configured: boolean;
+  /** null when no live bridge is configured. */
+  transport: Transport | null;
   snapshot: BridgeSnapshot;
   error: BridgeError | null;
 };
 
 export class BridgeController {
   private sim = new SimulatedBridge();
-  private mqtt: MqttHueBridge | null = null;
+  private live: MqttHueBridge | LocalHueBridge | null = null;
   private liveSnapshot: BridgeSnapshot | null = null;
   private lastHeartbeat = 0;
   private status: string | null = null;
@@ -29,8 +39,14 @@ export class BridgeController {
   private listeners = new Set<() => void>();
   private state: ControllerState;
 
-  constructor(private config: MqttConfig | null) {
-    this.state = { mode: config ? "connecting" : "simulated", configured: !!config, snapshot: this.sim.getSnapshot(), error: null };
+  constructor(private config: LiveConfig | null) {
+    this.state = {
+      mode: config ? "connecting" : "simulated",
+      configured: !!config,
+      transport: config ? (isLocalBridgeConfig(config) ? "local" : "mqtt") : null,
+      snapshot: this.sim.getSnapshot(),
+      error: null,
+    };
     this.sim.onSnapshot(() => this.evaluate());
     this.connect();
   }
@@ -40,17 +56,17 @@ export class BridgeController {
     this.startedAt = Date.now();
     this.lastHeartbeat = 0;
     this.status = null;
-    const mqtt = new MqttHueBridge(this.config);
-    mqtt.onSnapshot((snap, { retained }) => {
+    const live = isLocalBridgeConfig(this.config) ? new LocalHueBridge(this.config) : new MqttHueBridge(this.config);
+    live.onSnapshot((snap, { retained }) => {
       this.liveSnapshot = snap;
       if (!retained) this.lastHeartbeat = Date.now();
       this.evaluate();
     });
-    mqtt.onStatus((s) => {
+    live.onStatus((s) => {
       this.status = s;
       this.evaluate();
     });
-    this.mqtt = mqtt;
+    this.live = live;
     this.timer ??= setInterval(() => this.evaluate(), 500);
   }
 
@@ -86,9 +102,9 @@ export class BridgeController {
 
   /** Sends one `cmd` batch. If the live bridge fails mid-demo, falls back to the simulator instead of blocking the UI. */
   async send(ops: HueOp[]) {
-    if (this.state.mode === "live" && this.mqtt) {
+    if (this.state.mode === "live" && this.live) {
       try {
-        await this.mqtt.send(ops);
+        await this.live.send(ops);
         return;
       } catch {
         // Treat it as a lost heartbeat: switch to the simulator now; heartbeats switch us back.
@@ -99,14 +115,14 @@ export class BridgeController {
     }
     await this.sim.send(ops);
     // If the relay is up but the board is quiet, still try the real lights.
-    if (this.mqtt?.connected) this.mqtt.send(ops).catch(() => {});
+    if (this.live?.connected) this.live.send(ops).catch(() => {});
   }
 
   /** "Try again": clear the error and reconnect from scratch (no auto-retry). */
   retry() {
     this.set({ error: null });
     if (this.config) {
-      this.mqtt?.close();
+      this.live?.close();
       this.connect();
       this.evaluate();
     }
@@ -118,7 +134,7 @@ export class BridgeController {
 
   close() {
     if (this.timer) clearInterval(this.timer);
-    this.mqtt?.close();
+    this.live?.close();
     this.sim.close();
     this.listeners.clear();
   }

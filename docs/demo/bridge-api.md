@@ -120,24 +120,67 @@ The web credential is public by design: it's a demo toy, and it can only send li
 
 Base URL: `http://daisy-bridge.local` (mDNS) or the board's IP address.
 
-This path is for curl, scripts and local HTTP pages only. Browsers block the HTTPS Vercel site from calling a plain-HTTP device (mixed content), which is why the deployed demo uses Path 1.
+This path is for curl, scripts and local pages. The web app's calls for it (and for Path 3) are listed in [frontend-calls.md](frontend-calls.md). Browsers block the HTTPS Vercel site from calling a plain-HTTP device (mixed content), which is why the deployed demo uses Path 1.
 
 | Method | Path | Behaviour |
 |---|---|---|
+| GET | `/api/config` | Short bridge info, no username needed: `name`, `bridgeid` (16 hex chars from the MAC), `mac`, `modelid`, `apiversion`, `swversion` |
 | POST | `/api` | Body `{"devicetype":"app#device"}`. Within 30 s of a link-button press, it returns `[{"success":{"username":"<random>"}}]`. Otherwise it returns `[{"error":{"type":101,"address":"","description":"link button not pressed"}}]` |
+| GET | `/api/<u>/config` | The short info plus `ipaddress` (`"0.0.0.0"` without Wi-Fi), `linkbutton` (pairing window open?) and `daisybridgeid` (the MQTT `<bridgeId>`) |
+| PUT | `/api/<u>/config` | **USB (Path 3) only.** `{"linkbutton":true}` is a virtual link-button press: it opens the 30 s pairing window, like real Hue. `false` closes it. Over Wi-Fi, and for any other field, it returns error 8 (not modifiable), because everyone on the network knows `daisy-demo` |
 | GET | `/api/<u>/lights` | `{ "1": {"name":…, "type":…, "state":{…}}, … }` |
 | GET | `/api/<u>/lights/<id>` | One light, in the same shape |
 | PUT | `/api/<u>/lights/<id>/state` | Hue v1 body. It returns `[{"success":{"/lights/1/state/on":true}}, …]`, one entry per field |
 | PUT | `/api/<u>/groups/0/action` | The same body, applied to all lights |
+| GET | `/api/<u>/daisy/state` | *Daisy extension.* The `state` payload from Path 1 (`bridgeId`, `uptimeMs`, `seq`, lights with `state`, `target`, `fadeRemainingMs`). `seq` counts command batches since boot |
+| PUT | `/api/<u>/daisy/batch` | *Daisy extension.* Body `{"ops":[…]}`, the same ops and rules as a Path 1 `cmd` (max 16, applied at one instant). Returns `{"ok":bool,"applied":n,"errors":[{"path","description"}]}` |
 
 - An unknown username returns `[{"error":{"type":1,"address":"/…","description":"unauthorized user"}}]`.
 - The compile-time username `DEMO_USERNAME` (default `daisy-demo`) is always accepted, so testing doesn't need the button.
-- Both paths share one light engine, so a REST change also publishes `state` to the relay.
+- All paths share one light engine, so a REST or USB change also publishes `state` to the relay.
 - Responses carry `Access-Control-Allow-Origin: *`.
+
+## Path 3: the same Hue v1 API over the USB cable (no Wi-Fi)
+
+For development with the board plugged into the computer. Without a real `WIFI_SSID` in `secrets.h` the firmware runs in **USB-only mode**: it skips Wi-Fi entirely and the OLED's first line reads `USB only (no WiFi)`. Path 3 works in both modes.
+
+Line protocol on the USB serial port (115200 baud, one JSON object per line, prefix `@hue `):
+
+```text
+host -> bridge   @hue {"id":7,"method":"PUT","path":"/api/daisy-demo/lights/1/state","body":{"on":true}}
+bridge -> host   @hue {"id":7,"body":[{"success":{"/lights/1/state/on":true}}]}
+```
+
+- `path` is the full HTTP path including `/api/<u>`. Every Path 2 endpoint is available, with identical replies.
+- A request `body` that is a JSON *string* is used as the raw body unchanged (to test invalid JSON). Leave `body` out for GET.
+- `id` is echoed so the host can match replies. A request without a `path` gets `{"id":…,"error":"…"}` with no `body`. A line that isn't a JSON object, or is longer than 8704 bytes, gets `"id":null`. `hue_usb.py` never sends such a line: it rejects bodies over 4096 bytes itself.
+- On boot the bridge prints `@hue {"event":"ready","bridgeid":"…","user":"daisy-demo"}`.
+- Every line without the `@hue ` prefix is log output; hosts skip it.
+- A command that arrives during the 1.2 s boot self-test cancels the self-test's final "all off".
+
+`firmware/daisy-bridge/tools/hue_usb.py` is the host side (Python, pyserial; it falls back to PlatformIO's Python if `python3` lacks pyserial):
+
+```bash
+cd firmware/daisy-bridge
+python3 tools/hue_usb.py serve      # Hue v1 REST on http://127.0.0.1:8080, forwarded over USB
+python3 tools/hue_usb.py call PUT /lights/1/state '{"on":true,"hue":0,"sat":254}'
+python3 tools/hue_usb.py demo       # scripted tour that checks every reply (exit 1 on failure)
+```
+
+- `serve` answers exactly like Path 2 (status 200, CORS headers). If the board doesn't answer it returns HTTP 502 with a Hue error of type 901.
+- On macOS, opening the serial port reboots the ESP32 and resets the lights. `call` and `demo` therefore go through a running `serve` when one answers on port 8080, and open the port themselves only otherwise (`--direct` forces that).
+- Only one program can hold the port: stop `serve` before `pio run -t upload` or `pio device monitor`.
+- If you changed `DEMO_USERNAME` in `secrets.h`, pass the same value with `--user` so short paths and `demo` use it.
+- `serve` listens on 127.0.0.1 only, but like the firmware it sends CORS `*`, so any web page open in your browser could call it. Because it reaches the bridge over USB, that includes the virtual link button. Stop `serve` when you're done.
 
 ## Quick tests
 ```bash
 curl http://daisy-bridge.local/api/daisy-demo/lights
 curl -X PUT -d '{"on":true,"bri":254,"hue":0,"sat":254,"transitiontime":50}' http://daisy-bridge.local/api/daisy-demo/lights/1/state
 curl -X PUT -d '{"alert":"select"}' http://daisy-bridge.local/api/daisy-demo/lights/2/state
+
+# over USB, with `python3 tools/hue_usb.py serve` running:
+curl http://127.0.0.1:8080/api/daisy-demo/lights
+curl -X PUT -d '{"linkbutton":true}' http://127.0.0.1:8080/api/daisy-demo/config
+curl -X POST -d '{"devicetype":"my_app#mac"}' http://127.0.0.1:8080/api
 ```
