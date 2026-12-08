@@ -5,6 +5,7 @@ import { activateScene, deactivateScene, type CommandResult } from "@/app/(clien
 import { BridgeController, type ControllerState } from "@/lib/bridge/controller";
 import { localBridgeConfigFromEnv } from "@/lib/bridge/local";
 import { mqttConfigFromEnv } from "@/lib/bridge/mqtt";
+import type { HueOp } from "@/lib/bridge/types";
 import { currentSceneStore, type CurrentScene } from "@/lib/current-scene";
 
 // One controller (and one live connection) per tab, created on first use in the browser.
@@ -29,6 +30,11 @@ type BridgeContextValue = ControllerState & {
   setScene: (sceneId: number, on: boolean, transitionSec: number) => Promise<string | null>;
   /** All On (`on`, with `stack` every scene to turn on, bottom to top; it becomes the active list) or All Off. */
   setAll: (defaultSceneId: number, on: boolean, transitionSec: number, stack: number[]) => Promise<string | null>;
+  /**
+   * Sends raw Hue ops straight to the lights without touching the client's active scenes.
+   * For the designer's "Preview on lights" and Blink. Resolves false if the lights didn't get them.
+   */
+  sendOps: (ops: HueOp[]) => Promise<boolean>;
   retry: () => void;
   setDemoError: (on: boolean) => void;
 };
@@ -106,6 +112,7 @@ export function BridgeProvider({ children }: { children: React.ReactNode }) {
       current,
       setScene,
       setAll,
+      sendOps: (ops) => enqueue(() => getController().send(ops)).then(() => true, () => false),
       retry: () => getController().retry(),
       setDemoError: (on) => getController().setDemoError(on),
     }),
