@@ -1,10 +1,11 @@
 "use client";
 
-import { Plus, Search, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { PencilLine, Plus, Search, X } from "lucide-react";
+import { useId, useState } from "react";
 import type { DesignerLight, DraftGroup, DraftLoad } from "@/lib/designer/types";
 import { cn } from "@/lib/utils";
 import { AddLightsDialog } from "./add-lights-dialog";
+import { ModalCard, primaryButton } from "./modal-card";
 import { Card, Switch, iconButton, inputClass } from "./controls";
 import { displayColor, effective, loadKey } from "./draft";
 
@@ -42,6 +43,8 @@ export function LightList({
   onAddMany,
   onToggle,
   bridgeStatus,
+  active,
+  onActivate,
 }: {
   lights: DesignerLight[];
   loads: DraftLoad[];
@@ -55,6 +58,9 @@ export function LightList({
   onToggle: (key: string, on: boolean) => void;
   /** A bridge's live status, shown beside its heading when there are several bridges. */
   bridgeStatus?: (address: string) => { label: string; dot: string } | null;
+  /** A light is what the editor on the right shows: the card gets the white ring. */
+  active?: boolean;
+  onActivate: () => void;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
@@ -82,20 +88,27 @@ export function LightList({
     const look = load && effective(load, group);
     const lit = !!load && load.isOn && (look?.brightness ?? 0) > 0;
     const selected = selectedKey === light.key;
+    // Its own colour or brightness instead of its group's.
+    const custom = !!load && !!group && ((light.supportsColor && load.color !== null) || load.brightness !== null);
     return (
+      // Tapping anywhere on the row selects the light, its switch included.
       <li
         key={light.key}
-        className={cn("flex items-center gap-1 rounded-2xl pr-1 transition-colors", selected ? "bg-card-raised ring-1 ring-white/15" : "hover:bg-white/[0.04]")}
+        onClick={() => onSelect(light.key)}
+        className={cn("flex items-center gap-1 rounded-2xl pr-1 transition-colors", selected ? "bg-card-raised" : "hover:bg-white/[0.04]")}
       >
         <button
           type="button"
           aria-pressed={selected}
-          onClick={() => onSelect(light.key)}
           className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl py-2 pl-3 text-left"
         >
           <span
             aria-hidden
-            className={cn("size-3.5 shrink-0 rounded-full ring-1 ring-white/20", !load && "bg-transparent ring-white/30", load && !lit && "opacity-35")}
+            className={cn(
+              "size-3.5 shrink-0 rounded-full ring-1 ring-white/20",
+              !load && "bg-transparent ring-white/30",
+              load && !lit && "opacity-35",
+            )}
             style={look ? { backgroundColor: displayColor(light.supportsColor, look.color) } : undefined}
           />
           {/* Names and groups wrap rather than truncate: nothing is hidden behind "…" on a narrow column. */}
@@ -104,8 +117,16 @@ export function LightList({
               {light.name}
               {several && <span className="sr-only">, {light.bridgeName}</span>}
             </span>
-            <span className="block text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
-              {!load ? "Not in scene" : group ? `${group.name.trim() || "Unnamed"} group` : "No group"}
+            <span className="flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
+              <span className="[overflow-wrap:anywhere]">
+                {!load ? "Not in scene" : group ? `${group.name.trim() || "Unnamed"} group` : "No group"}
+              </span>
+              {custom && (
+                <span className="inline-flex items-center gap-1 font-medium text-foreground/80">
+                  <PencilLine aria-hidden className="size-3" />
+                  Custom
+                </span>
+              )}
             </span>
           </span>
           {load && (
@@ -142,6 +163,8 @@ export function LightList({
     <Card
       id="lights-title"
       title="Lights in scene"
+      active={active}
+      onActivate={onActivate}
       subtitle={sections.length === 0 ? "No bridge chosen. Choose bridges on the Scenes page." : undefined}
       action={<AddLightButton allIn={allIn} disabled={readOnly || lights.length === 0} onOpen={() => setAdding(true)} several={several} />}
     >
@@ -161,7 +184,10 @@ export function LightList({
           <label htmlFor={`${id}-search`} className="sr-only">
             Search lights and bridges
           </label>
-          <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground" />
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground"
+          />
           <input
             id={`${id}-search`}
             type="search"
@@ -200,7 +226,9 @@ export function LightList({
               <section key={s.address} aria-labelledby={`${id}-bridge-${i}`}>
                 <h3 id={`${id}-bridge-${i}`} className="flex flex-wrap items-baseline justify-between gap-x-3 px-1 pb-1">
                   <span className="flex min-w-0 items-baseline gap-2 text-[14px] font-bold [overflow-wrap:anywhere]">
-                    {status && <span aria-hidden className={cn("size-2 shrink-0 translate-y-[-1px] self-center rounded-full", status.dot)} />}
+                    {status && (
+                      <span aria-hidden className={cn("size-2 shrink-0 translate-y-[-1px] self-center rounded-full", status.dot)} />
+                    )}
                     <span className="min-w-0">
                       {s.name}
                       {status && <span className="sr-only">, {status.label.toLowerCase()}</span>}
@@ -223,50 +251,35 @@ export function LightList({
 }
 
 /**
- * The card's + button. Opens the light picker; when every light is already in the scene it opens a small card
- * under the button saying so instead, closed by tapping anywhere else or Esc.
+ * The card's + button. Opens the light picker; when every light is already in the scene it opens the same kind of
+ * card saying so, over the blurred page, like every other + in the editor.
  */
 function AddLightButton({ allIn, disabled, several, onOpen }: { allIn: boolean; disabled: boolean; several: boolean; onOpen: () => void }) {
-  const id = useId();
   const [notice, setNotice] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!notice) return;
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !wrap.current?.contains(e.target as Node)) setNotice(false);
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [notice]);
-
   return (
-    <div ref={wrap} className="relative">
+    <>
       <button
         type="button"
-        onClick={() => (allIn ? setNotice((n) => !n) : onOpen())}
+        onClick={() => (allIn ? setNotice(true) : onOpen())}
         disabled={disabled}
         aria-label="Add light"
-        aria-expanded={allIn ? notice : undefined}
-        aria-controls={allIn && notice ? `${id}-notice` : undefined}
         className={iconButton}
       >
         <Plus className="size-5" />
       </button>
       {notice && (
-        <div
-          id={`${id}-notice`}
-          role="status"
-          className="absolute right-0 top-full z-40 mt-2 w-[min(16rem,calc(100vw-2rem))] rounded-[20px] bg-popover p-4 shadow-[0_12px_40px_rgba(0,0,0,0.6)] ring-1 ring-white/10"
-        >
-          <p className="text-[15px] font-semibold">All lights are added</p>
-          <p className="mt-0.5 text-[13px] text-muted-foreground">Every light on {several ? "these bridges" : "this bridge"} is already in the scene.</p>
-        </div>
+        <ModalCard
+          title="All lights are added"
+          subtitle={`Every light on ${several ? "these bridges" : "this bridge"} is already in the scene.`}
+          width="24rem"
+          onClose={() => setNotice(false)}
+          footer={
+            <button type="button" onClick={() => setNotice(false)} className={primaryButton}>
+              Done
+            </button>
+          }
+        />
       )}
-    </div>
+    </>
   );
 }

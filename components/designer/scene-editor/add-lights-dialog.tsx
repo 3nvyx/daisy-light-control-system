@@ -1,10 +1,11 @@
 "use client";
 
 import { Search, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { DesignerLight } from "@/lib/designer/types";
 import { cn } from "@/lib/utils";
-import { inputClass } from "./controls";
+import { inputClass, softButton } from "./controls";
+import { ModalCard, primaryButton } from "./modal-card";
 
 /** Above this many candidates the picker gets a search field. */
 const SEARCH_FROM = 9;
@@ -26,7 +27,7 @@ function sectionsOf(lights: DesignerLight[]): Section[] {
 
 /**
  * "Add light": pick one or more of the lights not in the scene yet, grouped by bridge. Mount it to open it
- * (fresh selection every time). Native <dialog>: focus trap and Esc for free.
+ * (fresh selection every time). The editor's ModalCard: a card over the blurred page, like New group.
  */
 export function AddLightsDialog({
   candidates,
@@ -41,16 +42,9 @@ export function AddLightsDialog({
   onAdd: (keys: string[]) => void;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-    return () => d?.close();
-  }, []);
 
   const sections = sectionsOf(candidates);
   const searchable = candidates.length >= SEARCH_FROM;
@@ -102,112 +96,92 @@ export function AddLightsDialog({
     </li>
   );
 
+  const search = searchable && (
+    <div role="search" className="relative">
+      <label htmlFor={`${id}-search`} className="sr-only">
+        Search lights and bridges
+      </label>
+      <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground" />
+      <input
+        id={`${id}-search`}
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={severalBridges ? "Search lights or bridges" : "Search lights"}
+        autoComplete="off"
+        enterKeyHint="search"
+        className={cn(inputClass, "pl-10 pr-12 [&::-webkit-search-cancel-button]:hidden")}
+      />
+      {query && (
+        <button
+          type="button"
+          onClick={() => setQuery("")}
+          aria-label="Clear search"
+          className="absolute right-0.5 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+        >
+          <X className="size-[18px]" />
+        </button>
+      )}
+    </div>
+  );
+
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={`${id}-title`}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      className="m-auto max-h-[min(44rem,calc(100dvh-2rem))] w-[min(30rem,calc(100vw-2rem))] rounded-[28px] bg-popover p-0 text-foreground shadow-[0_24px_80px_rgba(0,0,0,0.7)] ring-1 ring-white/10 backdrop:bg-black/60"
-    >
-      <div className="flex max-h-[min(44rem,calc(100dvh-2rem))] flex-col">
-        <div className="flex flex-col gap-3 px-6 pt-6">
-          <div>
-            <h2 id={`${id}-title`} className="text-[20px] font-bold tracking-[-0.01em]">
-              Add lights
-            </h2>
-            <p className="text-[14px] text-muted-foreground">
-              {plural(candidates.length, "light")} {candidates.length === 1 ? "isn't" : "aren't"} in the scene yet
-            </p>
-          </div>
-          {searchable && (
-            <div role="search" className="relative">
-              <label htmlFor={`${id}-search`} className="sr-only">
-                Search lights and bridges
-              </label>
-              <Search aria-hidden className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground" />
-              <input
-                id={`${id}-search`}
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder={severalBridges ? "Search lights or bridges" : "Search lights"}
-                autoComplete="off"
-                enterKeyHint="search"
-                className={cn(inputClass, "pl-10 pr-12 [&::-webkit-search-cancel-button]:hidden")}
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  aria-label="Clear search"
-                  className="absolute right-0.5 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
-                >
-                  <X className="size-[18px]" />
-                </button>
-              )}
-            </div>
-          )}
-          {q && (
-            <p role="status" className="px-1 text-[13px] text-muted-foreground">
-              {shownCount === 0 ? `No lights match “${query.trim()}”.` : `${plural(shownCount, "light")} match`}
-            </p>
-          )}
-        </div>
-
-        {/* Only the list scrolls: the title, search and buttons stay put. */}
-        <div className="mt-3 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">
-          {severalBridges ? (
-            <div className="flex flex-col gap-3 pb-2">
-              {shown.map((s, i) => {
-                const keys = s.lights.map((l) => l.key);
-                const allPicked = keys.every((k) => picked.has(k));
-                return (
-                  <section key={s.address} aria-labelledby={`${id}-bridge-${i}`}>
-                    <div className="flex items-center justify-between gap-3 pl-2">
-                      <h3 id={`${id}-bridge-${i}`} className="min-w-0 text-[14px] font-bold [overflow-wrap:anywhere]">
-                        {s.name}
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setMany(keys, !allPicked)}
-                        className="min-h-11 shrink-0 rounded-full px-3 text-[14px] font-semibold text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
-                      >
-                        {allPicked ? "Clear" : "Select all"}
-                        <span className="sr-only"> on {s.name}</span>
-                      </button>
-                    </div>
-                    <ul className="flex flex-col gap-0.5">{s.lights.map(row)}</ul>
-                  </section>
-                );
-              })}
-            </div>
-          ) : (
-            <ul className="flex flex-col gap-0.5 pb-2">{shown.flatMap((s) => s.lights.map(row))}</ul>
-          )}
-        </div>
-
-        <div className="flex flex-col-reverse gap-2 border-t border-white/[0.08] px-6 py-4 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-11 rounded-full bg-card px-5 text-[15px] font-semibold ring-1 ring-white/[0.08] hover:bg-card-raised"
-          >
+    <ModalCard
+      title="Add lights"
+      subtitle={`${plural(candidates.length, "light")} ${candidates.length === 1 ? "isn't" : "aren't"} in the scene yet`}
+      width="30rem"
+      onClose={onClose}
+      header={
+        (search || q) && (
+          <>
+            {search}
+            {q && (
+              <p role="status" className="px-1 text-[13px] text-muted-foreground">
+                {shownCount === 0 ? `No lights match “${query.trim()}”.` : `${plural(shownCount, "light")} match`}
+              </p>
+            )}
+          </>
+        )
+      }
+      footer={
+        <>
+          <button type="button" onClick={onClose} className={softButton}>
             Cancel
           </button>
-          <button
-            type="button"
-            onClick={add}
-            disabled={picked.size === 0}
-            className="h-11 rounded-full bg-white px-5 text-[15px] font-semibold text-black hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-45"
-          >
+          <button type="button" onClick={add} disabled={picked.size === 0} className={primaryButton}>
             {picked.size === 0 ? "Add lights" : `Add ${plural(picked.size, "light")}`}
           </button>
+        </>
+      }
+    >
+      {severalBridges ? (
+        <div className="-mx-3 flex flex-col gap-3">
+          {shown.map((s, i) => {
+            const keys = s.lights.map((l) => l.key);
+            const allPicked = keys.every((k) => picked.has(k));
+            return (
+              <section key={s.address} aria-labelledby={`${id}-bridge-${i}`}>
+                <div className="flex items-center justify-between gap-3 pl-3">
+                  <h3 id={`${id}-bridge-${i}`} className="min-w-0 text-[14px] font-bold [overflow-wrap:anywhere]">
+                    {s.name}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setMany(keys, !allPicked)}
+                    className="min-h-11 shrink-0 rounded-full px-3 text-[14px] font-semibold text-muted-foreground hover:bg-white/[0.06] hover:text-foreground"
+                  >
+                    {allPicked ? "Clear" : "Select all"}
+                    <span className="sr-only"> on {s.name}</span>
+                  </button>
+                </div>
+                <ul className="flex flex-col gap-0.5">{s.lights.map(row)}</ul>
+              </section>
+            );
+          })}
         </div>
-      </div>
-    </dialog>
+      ) : (
+        <ul className="-mx-3 flex flex-col gap-0.5">{shown.flatMap((s) => s.lights.map(row))}</ul>
+      )}
+    </ModalCard>
   );
 }

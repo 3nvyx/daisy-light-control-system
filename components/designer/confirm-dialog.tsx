@@ -43,6 +43,7 @@ export function ConfirmDialog({
     if (open && !d.open) {
       setError(null);
       d.showModal();
+      d.focus(); // the dialog, not its first button: no focus ring until the keyboard is used
     } else if (!open && d.open) d.close();
   }, [open]);
 
@@ -68,7 +69,8 @@ export function ConfirmDialog({
         if (!busy) onCancel();
       }}
       onClick={(e) => e.target === e.currentTarget && !busy && onCancel()}
-      className={cn("m-auto rounded-[28px] bg-popover p-0 text-foreground shadow-[0_24px_80px_rgba(0,0,0,0.7)] ring-1 ring-white/10 backdrop:bg-black/60", extraLabel ? "w-[min(32rem,calc(100vw-2rem))]" : "w-[min(26rem,calc(100vw-2rem))]")}
+      tabIndex={-1}
+      className={cn("m-auto rounded-[28px] outline-none bg-popover p-0 text-foreground shadow-[0_24px_80px_rgba(0,0,0,0.7)] ring-1 ring-white/10 backdrop:bg-black/60", extraLabel ? "w-[min(32rem,calc(100vw-2rem))]" : "w-[min(26rem,calc(100vw-2rem))]")}
     >
       <div className="flex flex-col gap-4 p-6">
         <h2 id={titleId} className="text-[20px] font-bold tracking-[-0.01em]">

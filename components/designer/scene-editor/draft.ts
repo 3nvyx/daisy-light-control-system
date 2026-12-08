@@ -71,8 +71,8 @@ let seq = 0;
 /** A key for a group that hasn't been saved yet (saved groups use "g<GroupID>"). */
 export const newGroupKey = () => `new-${Date.now().toString(36)}-${++seq}`;
 
-/** Colours offered for a new group: warm whites and a few accents. */
-export const GROUP_PRESETS = ["#FFF7E8", "#FFD08A", "#F59E0B", "#FB7185", "#A78BFA", "#38BDF8"] as const;
+/** A new group starts warm white (2700 K), one of the palette's swatches. */
+export const DEFAULT_GROUP_COLOR = "#FFC891";
 
 export function newGroup(name: string, color: string, brightness: number): DraftGroup {
   return { key: newGroupKey(), name, color: color.toUpperCase(), brightness };

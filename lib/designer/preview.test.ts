@@ -1,7 +1,7 @@
 // Run: npm test   (node --test via tsx)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blinkSteps, draftLightOp, draftOpsByBridge, resolveDraft, restoreOp } from "./preview";
+import { blinkSteps, draftLightOp, draftOpsByBridge, resolveDraft, restoreOp, sceneOffOpsByBridge } from "./preview";
 import { lightKey, type DesignerLight, type DraftLoad, type SceneDraft } from "./types";
 
 const A = "10.0.0.2";
@@ -131,4 +131,15 @@ test("blinkSteps: off and back twice, ending on the restore op", () => {
   assert.equal(steps.length, 4);
   assert.deepEqual(steps[0], [{ path: "/lights/1/state", body: { on: false, transitiontime: 0 } }]);
   assert.deepEqual(steps.at(-1), [restore]);
+});
+
+test("sceneOffOpsByBridge: only the scene's own lights, off, per chosen bridge", () => {
+  const loads = [load("3"), load("1", { isOn: false }), load("1"), load("2", { bridgeAddress: B })];
+  const byBridge = sceneOffOpsByBridge(loads, [A]); // B isn't chosen: left out
+  assert.deepEqual([...byBridge.keys()], [A]);
+  assert.deepEqual(byBridge.get(A), [
+    { path: "/lights/1/state", body: { on: false, transitiontime: 0 } },
+    { path: "/lights/3/state", body: { on: false, transitiontime: 0 } },
+  ]);
+  assert.deepEqual(sceneOffOpsByBridge(loads, [A, B]).get(B), [{ path: "/lights/2/state", body: { on: false, transitiontime: 0 } }]);
 });

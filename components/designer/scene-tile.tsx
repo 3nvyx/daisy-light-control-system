@@ -3,6 +3,7 @@
 import { Copy, Ellipsis, Layers, Lightbulb, Lock, LockOpen, Pencil, Trash2, UserPlus, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { SceneSwitch } from "@/components/designer/scene-switch";
 import { BTN_ICON, BTN_SECONDARY, plural } from "@/components/designer/ui";
 import type { DesignerSceneSummary } from "@/lib/designer/types";
 import { cn } from "@/lib/utils";
@@ -90,10 +91,13 @@ export function SceneTile({
   scene,
   busy,
   onAction,
+  onError,
 }: {
   scene: DesignerSceneSummary;
   busy: boolean;
   onAction: (a: TileAction) => void;
+  /** Errors from the on/off switch, shown in the page's alert. */
+  onError: (message: string | null) => void;
 }) {
   const editHref = `/designer/scenes/${scene.sceneId}`;
   const swatchInner = (
@@ -107,7 +111,7 @@ export function SceneTile({
           </SwatchBadge>
         )}
       </span>
-      <span className="relative line-clamp-2 text-[19px] font-bold leading-[1.15] tracking-[-0.01em] [overflow-wrap:anywhere]">
+      <span className="relative line-clamp-2 pr-14 text-[19px] font-bold leading-[1.15] tracking-[-0.01em] [overflow-wrap:anywhere]">
         {scene.name}
         {scene.isLocked && !scene.isDefault && <span className="sr-only">, locked</span>}
       </span>
@@ -119,15 +123,19 @@ export function SceneTile({
 
   return (
     <li aria-busy={busy || undefined} className="group/tile flex min-w-0 flex-col rounded-[24px] bg-card p-2 ring-1 ring-white/[0.06]">
-      {scene.isDefault ? (
-        <div style={{ backgroundImage: scene.banner }} className={swatchClass}>
-          {swatchInner}
-        </div>
-      ) : (
-        <Link href={editHref} style={{ backgroundImage: scene.banner }} className={cn(swatchClass, "active:scale-[0.98]")}>
-          {swatchInner}
-        </Link>
-      )}
+      {/* The switch sits on the banner but outside the link, so tapping it never opens the editor. */}
+      <div className="relative">
+        {scene.isDefault ? (
+          <div style={{ backgroundImage: scene.banner }} className={swatchClass}>
+            {swatchInner}
+          </div>
+        ) : (
+          <Link href={editHref} style={{ backgroundImage: scene.banner }} className={cn(swatchClass, "active:scale-[0.98]")}>
+            {swatchInner}
+          </Link>
+        )}
+        <SceneSwitch scene={scene} onError={onError} className="absolute bottom-2 right-2" />
+      </div>
 
       <div className="flex flex-1 flex-col px-2 pb-1 pt-3">
         {scene.description && <p className="line-clamp-2 text-[14px] leading-snug text-muted-foreground">{scene.description}</p>}
@@ -143,10 +151,10 @@ export function SceneTile({
             </span>
           )}
         </div>
-        <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
-          <Users aria-hidden className="size-3.5 shrink-0" />
+        <p className="mt-1 flex min-w-0 items-start gap-1.5 text-[13px] text-muted-foreground">
+          <Users aria-hidden className="mt-0.5 size-3.5 shrink-0" />
           <span className="sr-only">Clients: </span>
-          <span className={cn("truncate", scene.clients.length > 0 && "text-foreground")}>
+          <span className={cn("min-w-0 [overflow-wrap:anywhere]", scene.clients.length > 0 && "text-foreground")}>
             {scene.clients.length > 0 ? scene.clients.map((c) => c.name).join(", ") : "Not assigned"}
           </span>
         </p>

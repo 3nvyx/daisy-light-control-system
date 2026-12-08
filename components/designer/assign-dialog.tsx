@@ -34,7 +34,10 @@ export function AssignDialog({
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (scene && !d.open) d.showModal();
+    if (scene && !d.open) {
+      d.showModal();
+      d.focus(); // the dialog, not its first checkbox: no focus ring on a row until the keyboard is used
+    }
     else if (!scene && d.open) d.close();
   }, [scene]);
 
@@ -72,7 +75,8 @@ export function AssignDialog({
         if (!busy) onClose();
       }}
       onClick={(e) => e.target === e.currentTarget && !busy && onClose()}
-      className="m-auto max-h-[min(40rem,calc(100dvh-2rem))] w-[min(28rem,calc(100vw-2rem))] rounded-[28px] bg-popover p-0 text-foreground shadow-[0_24px_80px_rgba(0,0,0,0.7)] ring-1 ring-white/10 backdrop:bg-black/60"
+      tabIndex={-1}
+      className="m-auto max-h-[min(40rem,calc(100dvh-2rem))] outline-none w-[min(28rem,calc(100vw-2rem))] rounded-[28px] bg-popover p-0 text-foreground shadow-[0_24px_80px_rgba(0,0,0,0.7)] ring-1 ring-white/10 backdrop:bg-black/60"
     >
       {scene && (
         <div className="flex max-h-[inherit] flex-col">

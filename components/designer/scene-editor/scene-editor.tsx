@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Lock, LockOpen, RotateCcw, Save } from "lucide-react";
+import { Check, ChevronLeft, Lock, LockOpen, RotateCcw, Save } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +16,7 @@ import { pillButton } from "./controls";
 import { hasErrors, loadKey, newGroup, newLoad, sameDraft, toDraft, validateDraft } from "./draft";
 import { GroupsPanel } from "./groups-panel";
 import { LightList } from "./light-list";
+import { GroupEditor } from "./group-editor";
 import { LightPanel } from "./light-panel";
 import { SceneDescription, SceneTitle } from "./scene-details";
 
@@ -70,6 +71,10 @@ export function SceneEditor({
     const inScene = new Set(initialDraft.loads.map(loadKey));
     return (lights.find((l) => inScene.has(l.key)) ?? lights[0])?.key ?? null;
   });
+  // A group open in the editor card on the right instead of the selected light. Null: the light is shown.
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  // The group last opened, shown again when the groups card is tapped after a light.
+  const lastGroup = useRef<string | null>(null);
   // Changes go to the lights live, from the first edit on: just opening a scene leaves the room as it is.
   const [preview, setPreview] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -120,7 +125,9 @@ export function SceneEditor({
       });
       const results = await Promise.all(byBridge.map(([address, ops]) => sendTo(address, ops)));
       if (stale) return; // a newer change (or Preview off) has taken over
-      const failed = byBridge.filter((_, i) => !results[i]).map(([address]) => lights.find((l) => l.bridgeAddress === address)?.bridgeName ?? address);
+      const failed = byBridge
+        .filter((_, i) => !results[i])
+        .map(([address]) => lights.find((l) => l.bridgeAddress === address)?.bridgeName ?? address);
       setPreviewError(
         failed.length === 0
           ? null
@@ -189,6 +196,25 @@ export function SceneEditor({
 
   function select(key: string) {
     setSelectedKey(key);
+    setSelectedGroup(null);
+    revealPanel();
+  }
+  function selectGroup(key: string) {
+    lastGroup.current = key;
+    setSelectedGroup(key);
+    revealPanel();
+  }
+  // A tap anywhere on a card puts its selection on the right. Functional updates: a tap on a row selected that row
+  // first, and it wins over these fallbacks.
+  function activateLights() {
+    setSelectedGroup(null);
+    setSelectedKey((k) => k ?? (lights.find((l) => draft.loads.some((d) => loadKey(d) === l.key)) ?? lights[0])?.key ?? null);
+  }
+  function activateGroups() {
+    const last = draft.groups.find((g) => g.key === lastGroup.current) ?? draft.groups[0];
+    setSelectedGroup((g) => g ?? last?.key ?? null);
+  }
+  function revealPanel() {
     // Phones stack the panel under the list: bring it into view if it's below the fold.
     const panel = panelRef.current;
     if (panel && window.matchMedia("(max-width: 767px)").matches && panel.getBoundingClientRect().top > window.innerHeight * 0.6) {
@@ -221,6 +247,9 @@ export function SceneEditor({
         if (!r.ok) return fail(r.error);
         // Saving re-creates groups, so their keys change: the saved scene is the new draft.
         const saved = toDraft(r.value);
+        // Saving gives groups new keys: keep the same group open (groups keep their order).
+        const groupIndex = draft.groups.findIndex((g) => g.key === selectedGroup);
+        setSelectedGroup(groupIndex >= 0 ? (saved.groups[groupIndex]?.key ?? null) : null);
         setBaseline(saved);
         setDraft(saved);
         setLocked(r.value.isLocked);
@@ -283,6 +312,7 @@ export function SceneEditor({
     setBlinking(null);
   }
 
+  const openGroup = (selectedGroup && draft.groups.find((g) => g.key === selectedGroup)) || null;
   const selectedLight = (selectedKey && lightByKey.get(selectedKey)) || null;
   const selectedLoad = draft.loads.find((l) => loadKey(l) === selectedKey) ?? null;
   const title = draft.name.trim() || baseline.name.trim() || "New scene";
@@ -321,33 +351,41 @@ export function SceneEditor({
               readOnly={readOnly}
               onChange={(name) => edit((d) => ({ ...d, name }))}
             />
-            {dirty && (
-              <span className="shrink-0 rounded-full bg-amber-soft px-2.5 py-1 text-[12px] font-semibold text-amber-foreground">Unsaved changes</span>
-            )}
           </div>
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center md:ml-auto">
           <div className="flex gap-2 *:flex-1 sm:*:flex-none">
-          <button type="button" onClick={revert} disabled={!dirty || readOnly} className={pillButton}>
-            <RotateCcw className="size-4" /> Revert
-          </button>
-          {/* When locked, Unlock lives in the notice below. */}
-          {sceneId !== null && !locked && (
-            <button type="button" onClick={toggleLock} disabled={busy !== null} aria-busy={busy === "lock"} className={pillButton}>
-              <Lock className="size-4" /> Lock
+            <button type="button" onClick={revert} disabled={!dirty || readOnly} className={pillButton}>
+              <RotateCcw className="size-4" /> Revert
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => save()}
-            disabled={!canSave}
-            aria-busy={busy === "save"}
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-cta px-5 text-[15px] font-semibold text-cta-foreground transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Save className="size-4" />
-            {busy === "save" ? "Saving" : sceneId === null ? "Create scene" : "Save"}
-          </button>
+            {/* When locked, Unlock lives in the notice below. */}
+            {sceneId !== null && !locked && (
+              <button type="button" onClick={toggleLock} disabled={busy !== null} aria-busy={busy === "lock"} className={pillButton}>
+                <Lock className="size-4" /> Lock
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => save()}
+              disabled={!canSave}
+              aria-busy={busy === "save"}
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-cta px-5 text-[15px] font-semibold text-cta-foreground transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {/* The Save button is the unsaved-changes indicator (as in macOS and Figma): "Saved" and greyed out while
+                nothing has changed, white with a dot once something has. */}
+              {sceneId !== null && !dirty ? (
+                <>
+                  <Check className="size-4" /> Saved
+                </>
+              ) : (
+                <>
+                  {dirty ? <span aria-hidden className="size-2 rounded-full bg-current" /> : <Save className="size-4" />}
+                  {busy === "save" ? "Saving" : sceneId === null ? "Create scene" : "Save"}
+                  {dirty && <span className="sr-only">, unsaved changes</span>}
+                </>
+              )}
+            </button>
           </div>
         </div>
         <p role="status" className="sr-only">
@@ -405,12 +443,15 @@ export function SceneEditor({
             lights={lights}
             loads={draft.loads}
             groups={draft.groups}
-            selectedKey={selectedKey}
+            selectedKey={openGroup ? null : selectedKey}
+            active={!openGroup && selectedLight !== null}
+            onActivate={activateLights}
             readOnly={readOnly}
             onSelect={select}
             onAdd={(key) => {
               addLoad(key);
               setSelectedKey(key);
+              setSelectedGroup(null);
             }}
             onAddMany={(keys) => {
               addLoads(keys);
@@ -429,19 +470,31 @@ export function SceneEditor({
             "md:overflow-y-auto md:overscroll-contain md:rounded-[24px] md:transition-[top,max-height] md:duration-300 md:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
           )}
         >
-          <LightPanel
-            key={selectedKey ?? "none"}
-            light={selectedLight}
-            load={selectedLoad}
-            groups={draft.groups}
-            readOnly={readOnly}
-            blinking={blinking !== null}
-            canBlink={hasBridge}
-            onChange={(patch) => selectedKey && updateLoad(selectedKey, patch)}
-            onAdd={() => selectedKey && addLoad(selectedKey)}
-            onRemove={() => selectedKey && removeLoad(selectedKey)}
-            onBlink={() => selectedKey && blink(selectedKey)}
-          />
+          {openGroup ? (
+            <GroupEditor
+              key={openGroup.key}
+              group={openGroup}
+              memberCount={draft.loads.filter((l) => l.groupKey === openGroup.key).length}
+              error={errors.groups[openGroup.key]}
+              readOnly={readOnly}
+              onChange={(patch) => updateGroup(openGroup.key, patch)}
+              onDelete={() => setConfirm({ kind: "group", group: openGroup })}
+            />
+          ) : (
+            <LightPanel
+              key={selectedKey ?? "none"}
+              light={selectedLight}
+              load={selectedLoad}
+              groups={draft.groups}
+              readOnly={readOnly}
+              blinking={blinking !== null}
+              canBlink={hasBridge}
+              onChange={(patch) => selectedKey && updateLoad(selectedKey, patch)}
+              onAdd={() => selectedKey && addLoad(selectedKey)}
+              onRemove={() => selectedKey && removeLoad(selectedKey)}
+              onBlink={() => selectedKey && blink(selectedKey)}
+            />
+          )}
         </div>
 
         <div className="flex min-w-0 flex-col gap-4 md:col-start-1 md:row-start-2 lg:col-start-2 lg:row-start-1 md:**:scroll-mt-[calc(var(--shell-h,0px)+var(--editor-header-h,0px)+16px)]">
@@ -451,9 +504,26 @@ export function SceneEditor({
             lights={lights}
             errors={errors.groups}
             readOnly={readOnly}
-            onCreate={(name, color, brightness) => edit((d) => ({ ...d, groups: [...d.groups, newGroup(name, color, brightness)] }))}
-            onChange={updateGroup}
-            onDelete={(group) => setConfirm({ kind: "group", group })}
+            selectedKey={openGroup?.key ?? null}
+            active={!!openGroup}
+            onActivate={activateGroups}
+            onSelect={selectGroup}
+            onCreate={(name, color, brightness, members) => {
+              // The new group opens in the editor on the right. Its lights move into it (from another group if they
+              // were in one); a light not in the scene yet is added to it.
+              const group = newGroup(name, color, brightness);
+              const chosen = new Set(members);
+              edit((d) => {
+                const have = new Set(d.loads.map(loadKey));
+                const added = members.flatMap((k) => {
+                  const light = lightByKey.get(k);
+                  return light && !have.has(k) ? [newLoad(light.bridgeAddress, light.hueDeviceId, group.key)] : [];
+                });
+                const loads = d.loads.map((l) => (chosen.has(loadKey(l)) ? { ...l, groupKey: group.key } : l));
+                return { ...d, groups: [...d.groups, group], loads: [...loads, ...added] };
+              });
+              selectGroup(group.key);
+            }}
             onToggleMember={toggleMember}
           />
         </div>
@@ -485,7 +555,10 @@ export function SceneEditor({
         confirmLabel="Delete group"
         onCancel={() => setConfirm(null)}
         onConfirm={() => {
-          if (confirm?.kind === "group") deleteGroup(confirm.group.key);
+          if (confirm?.kind === "group") {
+            deleteGroup(confirm.group.key);
+            if (selectedGroup === confirm.group.key) setSelectedGroup(null);
+          }
           setConfirm(null);
         }}
       >

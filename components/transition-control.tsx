@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, Minus, Pencil, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { Slider, sliderOffset } from "@/components/slider";
 import { cn } from "@/lib/utils";
 import {
   MAX_TRANSITION,
@@ -30,8 +31,6 @@ function fromPos(p: number) {
   if (x <= 0.5) return Math.round((x / 0.5) * FINE);
   return Math.min(MAX_TRANSITION, FINE + Math.round((((x - 0.5) / 0.5) * (MAX_TRANSITION - FINE)) / COARSE) * COARSE);
 }
-// The fill never shrinks below the handle, so the handle always sits inside it.
-const MIN_FILL = 18;
 const TICKS = [
   { label: "0 s", s: 0 },
   { label: "1 min", s: 60 },
@@ -50,20 +49,11 @@ function repeat(fn: (s: number) => number, s: number, times: number) {
 export function TransitionControl({ value, onChange, saveState, disabled }: Props) {
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState(String(value));
-  const trackRef = useRef<HTMLDivElement>(null);
-  const pos = toPos(clampTransition(value));
 
   const commitDraft = () => {
     onChange(clampTransition(Number(draft)));
     setTyping(false);
   };
-
-  function setFromPointer(clientX: number) {
-    const rect = trackRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= MIN_FILL) return;
-    const next = fromPos((clientX - rect.left - MIN_FILL) / (rect.width - MIN_FILL));
-    if (next !== value) onChange(next);
-  }
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (disabled) return;
@@ -159,42 +149,19 @@ export function TransitionControl({ value, onChange, saveState, disabled }: Prop
         </button>
       </div>
 
-      <div className={cn("mt-3", disabled && "opacity-40")}>
-        <div
-          ref={trackRef}
-          role="slider"
-          tabIndex={disabled ? -1 : 0}
-          aria-labelledby="transition-title"
-          aria-valuemin={MIN_TRANSITION}
-          aria-valuemax={MAX_TRANSITION}
-          aria-valuenow={value}
-          aria-valuetext={formatTransition(value)}
-          aria-disabled={disabled || undefined}
+      <div className="mt-3">
+        <Slider
+          value={value}
+          onChange={onChange}
+          min={MIN_TRANSITION}
+          max={MAX_TRANSITION}
+          labelledBy="transition-title"
+          valueText={formatTransition(value)}
+          disabled={disabled}
+          toPosition={(s) => toPos(clampTransition(s))}
+          fromPosition={fromPos}
           onKeyDown={onKeyDown}
-          onPointerDown={(e) => {
-            if (disabled) return;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            setFromPointer(e.clientX);
-          }}
-          onPointerMove={(e) => {
-            if (e.currentTarget.hasPointerCapture(e.pointerId)) setFromPointer(e.clientX);
-          }}
-          className={cn(
-            "relative h-14 touch-none select-none overflow-hidden rounded-[18px] bg-white/10",
-            disabled ? "cursor-not-allowed" : "cursor-pointer",
-          )}
-        >
-          <div
-            aria-hidden
-            className="absolute inset-y-0 left-0 bg-gradient-to-r from-amber to-amber-foreground"
-            style={{ width: `calc(${MIN_FILL}px + (100% - ${MIN_FILL}px) * ${pos})` }}
-          />
-          <div
-            aria-hidden
-            className="absolute top-1/2 h-7 w-1 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_2px_rgba(0,0,0,0.25)]"
-            style={{ left: `calc(${MIN_FILL}px + (100% - ${MIN_FILL}px) * ${pos} - 10px)` }}
-          />
-        </div>
+        />
         <div aria-hidden className="relative mt-2 h-4 text-[11px] font-medium text-muted-foreground">
           {TICKS.map((t) => {
             const p = toPos(t.s) * 100;
@@ -207,7 +174,7 @@ export function TransitionControl({ value, onChange, saveState, disabled }: Prop
                     ? { left: 0 }
                     : p === 100
                       ? { right: 0 }
-                      : { left: `calc(${MIN_FILL}px + (100% - ${MIN_FILL}px) * ${p / 100})`, transform: "translateX(-50%)" }
+                      : { left: sliderOffset(p / 100), transform: "translateX(-50%)" }
                 }
               >
                 {t.label}

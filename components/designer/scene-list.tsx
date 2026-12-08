@@ -206,7 +206,7 @@ export function SceneList({ scenes, clients }: { scenes: DesignerSceneSummary[];
         <>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
             {list.map((s) => (
-              <SceneTile key={s.sceneId} scene={s} busy={busyId === s.sceneId} onAction={(a) => onAction(s, a)} />
+              <SceneTile key={s.sceneId} scene={s} busy={busyId === s.sceneId} onAction={(a) => onAction(s, a)} onError={setError} />
             ))}
             {list.length === 0 && (
               <li className="col-span-full rounded-[24px] border border-dashed border-white/15 p-8 text-center text-[14px] text-muted-foreground">

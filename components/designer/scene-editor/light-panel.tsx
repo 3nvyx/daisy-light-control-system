@@ -1,10 +1,10 @@
 "use client";
 
-import { Lightbulb, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { ChevronDown, Lightbulb, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useId } from "react";
 import type { DesignerLight, DraftGroup, DraftLoad } from "@/lib/designer/types";
 import { cn } from "@/lib/utils";
-import { ColorPicker } from "./color-picker";
+import { ColorPalette } from "./color-palette";
 import { Slider, Switch, softButton } from "./controls";
 import { effective } from "./draft";
 
@@ -50,7 +50,13 @@ export function LightPanel({
   const overrideWhat = overridesColor && overridesBrightness ? "colour and brightness" : overridesColor ? "colour" : "brightness";
 
   const blink = (
-    <button type="button" onClick={onBlink} disabled={blinking || !canBlink} aria-describedby={`${id}-blink`} className={cn(softButton, "w-full", blinking && "disabled:cursor-progress")}>
+    <button
+      type="button"
+      onClick={onBlink}
+      disabled={blinking || !canBlink}
+      aria-describedby={`${id}-blink`}
+      className={cn(softButton, "w-full", blinking && "disabled:cursor-progress")}
+    >
       <Lightbulb className="size-[18px]" />
       {blinking ? "Blinking" : "Blink"}
     </button>
@@ -91,45 +97,58 @@ export function LightPanel({
             <label htmlFor={`${id}-group`} className="shrink-0 text-[13px] font-semibold text-muted-foreground">
               Group
             </label>
-            <select
-              id={`${id}-group`}
-              value={load.groupKey ?? ""}
-              disabled={readOnly}
-              onChange={(e) => onChange({ groupKey: e.target.value || null })}
-              className="h-12 min-w-0 flex-1 rounded-2xl bg-white/[0.06] px-3 text-[15px] ring-1 ring-white/[0.12] disabled:opacity-60"
-            >
-              <option value="">No group</option>
-              {groups.map((g) => (
-                <option key={g.key} value={g.key}>
-                  {g.name.trim() || "Unnamed group"}
-                </option>
-              ))}
-            </select>
+            {/* Own chevron: the native arrow sits flush against the edge. */}
+            <div className="relative min-w-0 flex-1">
+              <select
+                id={`${id}-group`}
+                value={load.groupKey ?? ""}
+                disabled={readOnly}
+                onChange={(e) => onChange({ groupKey: e.target.value || null })}
+                className="h-12 w-full min-w-0 appearance-none rounded-2xl bg-white/[0.06] pl-3 pr-10 text-[15px] ring-1 ring-white/[0.12] disabled:opacity-60"
+              >
+                <option value="">No group</option>
+                {groups.map((g) => (
+                  <option key={g.key} value={g.key}>
+                    {g.name.trim() || "Unnamed group"}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden
+                className="pointer-events-none absolute right-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground"
+              />
+            </div>
           </div>
 
           {light.supportsColor && (
             <div>
               <p className="mb-2 text-[13px] font-semibold text-muted-foreground">Colour</p>
-              <ColorPicker value={look.color} onChange={(color) => onChange({ color })} label={`${light.name} colour`} disabled={readOnly} />
+              <ColorPalette
+                value={look.color}
+                onChange={(color) => onChange({ color })}
+                label={`${light.name} colour`}
+                disabled={readOnly}
+              />
             </div>
           )}
 
           {(overridesColor || overridesBrightness) && group && (
-            <div role="note" className="flex gap-3 rounded-2xl bg-amber-soft p-3.5">
-              <TriangleAlert aria-hidden className="mt-0.5 size-[18px] shrink-0 text-amber-foreground" />
-              <div className="min-w-0">
-                <p className="text-[14px] text-amber-foreground [overflow-wrap:anywhere]">
-                  Overrides the {group.name.trim() || "Unnamed"} group {overrideWhat}
-                </p>
-                <button
-                  type="button"
-                  disabled={readOnly}
-                  onClick={() => onChange({ color: null, brightness: null })}
-                  className="-ml-2 mt-0.5 min-h-11 rounded-xl px-2 text-[14px] font-semibold text-foreground underline-offset-4 hover:underline disabled:opacity-45"
-                >
-                  Reset to group
-                </button>
-              </div>
+            <div role="note" className="flex items-center gap-3 rounded-2xl bg-white/[0.04] py-2 pl-4 pr-2 ring-1 ring-white/[0.08]">
+              <p className="min-w-0 flex-1 py-1 [overflow-wrap:anywhere]">
+                <span className="block text-[14px] font-semibold">Own {overrideWhat}</span>
+                <span className="block text-[13px] text-muted-foreground">
+                  Instead of the {group.name.trim() || "Unnamed"} group&apos;s
+                </span>
+              </p>
+              <button
+                type="button"
+                disabled={readOnly}
+                onClick={() => onChange({ color: null, brightness: null })}
+                aria-label={`Reset to the ${group.name.trim() || "Unnamed"} group's ${overrideWhat}`}
+                className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-white/8 px-4 text-[14px] font-semibold transition-colors hover:bg-white/14 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <RotateCcw aria-hidden className="size-4" /> Reset
+              </button>
             </div>
           )}
 

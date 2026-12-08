@@ -97,7 +97,7 @@ export function CheckBox({
 
 /** Row styles for a <label> holding a CheckBox: 56 px tall, visible focus ring when the hidden input has keyboard focus. */
 export const CHECK_ROW =
-  "flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl px-3 py-2 hover:bg-white/[0.04] has-[input:disabled]:cursor-default has-[input:disabled]:hover:bg-transparent has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring";
+  "flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl px-3 py-2 hover:bg-white/[0.04] has-[input:disabled]:cursor-default has-[input:disabled]:hover:bg-transparent has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-ring";
 
 /** A result or error the screen reader hears at once. */
 export function ErrorAlert({ children, className }: { children: React.ReactNode; className?: string }) {
