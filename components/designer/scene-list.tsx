@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ListFilter, Lock, Plus, Router as RouterIcon, Search } from "lucide-react";
+import { Check, ListFilter, Plus, Router as RouterIcon, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";

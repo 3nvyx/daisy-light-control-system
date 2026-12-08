@@ -16,7 +16,9 @@ import {
   updateScene,
   updateSceneLocked,
 } from "@/lib/db/designer-queries";
-import { getSceneForEditor, requireDesignerId } from "@/lib/designer/data";
+import type { HueOp } from "@/lib/bridge/types";
+import { getSceneForEditor, listDesignerLights, requireDesignerId, selectedBridgeAddresses } from "@/lib/designer/data";
+import { draftOpsByBridge, sceneOffOpsByBridge } from "@/lib/designer/preview";
 import { lightKey, LIMITS, type ActionResult, type SceneDraft, type SceneForEditor } from "@/lib/designer/types";
 import { copyName, isId, parseIds, validateDraft } from "@/lib/designer/validate";
 
@@ -195,4 +197,20 @@ export async function renameBridge(address: string, name: string): Promise<Actio
   if (!(await renameBridgeRows(address, trimmed))) return fail("That bridge doesn't exist.");
   revalidatePath("/designer", "layout");
   return ok(null);
+}
+
+/**
+ * The scene card's on/off switch: the Hue ops for each chosen bridge the scene uses, for the browser to send.
+ * On: the scene exactly as it looks on its own (its lights on, the bridge's other lights off), like the editor's
+ * live preview. Off: just the scene's own lights off.
+ */
+export async function sceneSwitchOps(sceneId: number, on: boolean): Promise<ActionResult<{ address: string; ops: HueOp[] }[]>> {
+  const scene = await getSceneForEditor(sceneId); // checks the session, the id and that the scene is the designer's
+  if (!scene) return fail(NOT_FOUND);
+  if (scene.isDefault) return fail(BUILT_IN);
+  const selected = new Set(await selectedBridgeAddresses());
+  const addresses = [...new Set(scene.loads.map((l) => l.bridgeAddress))].filter((a) => selected.has(a));
+  if (addresses.length === 0) return fail("This scene has no lights on the chosen bridges.");
+  const byBridge = on === true ? draftOpsByBridge(scene, await listDesignerLights(addresses)) : sceneOffOpsByBridge(scene.loads, addresses);
+  return ok([...byBridge].map(([address, ops]) => ({ address, ops })));
 }

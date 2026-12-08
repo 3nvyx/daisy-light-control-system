@@ -49,6 +49,19 @@ export function draftOpsByBridge(draft: SceneDraft, lights: DesignerLight[]): Ma
   return new Map([...byBridge].map(([address, ls]) => [address, bridgeOps(draft, address, ls)]));
 }
 
+/**
+ * A scene turned off from its card: each of its lights off, per bridge address, for the bridges in `addresses`
+ * (in that order). Other lights on those bridges are left alone.
+ */
+export function sceneOffOpsByBridge(loads: DraftLoad[], addresses: string[]): Map<string, HueOp[]> {
+  return new Map(
+    addresses.map((address) => [
+      address,
+      [...new Set(loads.filter((l) => l.bridgeAddress === address).map((l) => l.hueDeviceId))].map(offOp).sort(byLight),
+    ]),
+  );
+}
+
 /** One light's preview op (sent to its own bridge): what Blink restores it to while previewing. */
 export function draftLightOp(draft: SceneDraft, lights: DesignerLight[], key: string): HueOp {
   const light = lights.find((l) => l.key === key);
