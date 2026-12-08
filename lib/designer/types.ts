@@ -1,13 +1,23 @@
 // The designer side's shared contract: data shapes passed from the server to the designer screens,
 // and the Server Actions those screens call. Pure types, safe to import anywhere.
 //
-// How scenes map to lights: every client owns a HUE_BRIDGE with its own LOAD rows, and every bridge has
-// the same lights (HueDeviceID "1" to "5", see lib/bridge/lights.ts). A designer edits a scene per LIGHT
-// (HueDeviceID), never per LOAD row. Saving writes one SCENE_LOAD row (and LIGHT_GROUP_LOAD row) per bridge
-// for each light, so the scene works on every client's bridge, assigned now or later. This matches db/seed.sql.
+// How scenes map to lights: every client owns a HUE_BRIDGE with its own LOAD rows. A designer "bridge" is one
+// BridgeAddress (several clients' HUE_BRIDGE rows can share it). A light is one bridge address + HueDeviceID:
+// bridges can have different lights, and HueDeviceIDs repeat across bridges ("1" on two bridges is two lights).
+// A scene controls exactly the lights picked. Saving writes one SCENE_LOAD row (and LIGHT_GROUP_LOAD row) for
+// every HUE_BRIDGE row at that light's address with that HueDeviceID, so each client sharing the bridge gets it.
+// The designer selects any number of bridges on the Scenes page (a cookie, see bridge-cookie.ts).
 
-/** A light the designer can put in a scene (one per HueDeviceID). */
+/** The editor's identity for a light: bridge address + HueDeviceID. Use it for React keys, selection and maps. */
+export const lightKey = (bridgeAddress: string, hueDeviceId: string) => `${bridgeAddress}#${hueDeviceId}`;
+
+/** A light the designer can put in a scene: one per bridge address and HueDeviceID. */
 export type DesignerLight = {
+  /** lightKey(bridgeAddress, hueDeviceId). */
+  key: string;
+  bridgeAddress: string;
+  /** The bridge's display name (DesignerBridge.name), for headings in the editor. */
+  bridgeName: string;
   hueDeviceId: string;
   name: string;
   /** Extended colour light (hue and saturation). False = white only, brightness alone. */
@@ -27,6 +37,7 @@ export type DraftGroup = {
 
 /** One light in the scene. color / brightness null = inherit the group's (or near-white / 100 % with no group). */
 export type DraftLoad = {
+  bridgeAddress: string;
   hueDeviceId: string;
   groupKey: string | null;
   isOn: boolean;
@@ -70,6 +81,8 @@ export type DesignerSceneSummary = {
   banner: string;
   clients: SceneClientRef[];
   lastModified: string;
+  /** Addresses of the bridges this scene has lights on (empty: no lights yet, or a built-in scene). */
+  bridgeAddresses: string[];
 };
 
 /** A scene assigned to a client, as listed on the clients screen (M4). */
@@ -98,7 +111,7 @@ export type DesignerClient = {
   scenes: ClientAssignment[];
 };
 
-/** A Hue bridge the designer can work on, and the clients who own a bridge at that address. */
+/** A Hue bridge the designer can work on (one per BridgeAddress), and the clients who own a bridge at that address. */
 export type DesignerBridge = {
   address: string;
   /** HUE_BRIDGE.BridgeName, or the address when it has none. */
