@@ -3,7 +3,7 @@
 import { ChevronLeft, Star } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { activateScene, deactivateScene, saveTransition, toggleFavorite } from "@/app/(client)/actions";
+import { saveTransition, toggleFavorite } from "@/app/(client)/actions";
 import { useBridge } from "@/components/bridge-provider";
 import { BridgeErrorCard } from "@/components/bridge-status";
 import { FadeProgress, fadeIsRunning } from "@/components/fade-progress";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 /** P3 Scene Detail; becomes P4 Transitioning while a fade runs. */
 export function SceneDetail({ scene, bridgeAddress }: { scene: SceneCard; bridgeAddress?: string }) {
-  const { error, current, run } = useBridge();
+  const { error, current, setScene } = useBridge();
   const [favorite, setFavorite] = useState(scene.isFavorite);
   const [seconds, setSeconds] = useState(scene.transitionTime);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("saved");
@@ -44,19 +44,11 @@ export function SceneDetail({ scene, bridgeAddress }: { scene: SceneCard; bridge
   async function send(kind: "on" | "off") {
     setBusy(kind);
     setMessage(null);
-    try {
-      const result = await (kind === "on" ? activateScene : deactivateScene)(scene.sceneId, seconds);
-      if (!result.ok) setMessage(result.error);
-      else if (!(await run({ sceneId: scene.sceneId, ...result, turnOff: kind === "off" })))
-        setMessage("The command didn't reach your Hue Bridge.");
-    } catch {
-      setMessage("Couldn't load this scene. Try again.");
-    } finally {
-      setBusy(null);
-    }
+    setMessage(await setScene(scene.sceneId, kind === "on", seconds));
+    setBusy(null);
   }
 
-  const isOn = current.activeSceneId === scene.sceneId;
+  const isOn = current.activeSceneIds.includes(scene.sceneId);
   const switchLabel = busy === "on" || fadingInHere ? "Turning on" : busy === "off" ? "Turning off" : isOn ? "On" : "Off";
 
   return (
@@ -93,7 +85,7 @@ export function SceneDetail({ scene, bridgeAddress }: { scene: SceneCard; bridge
             <h1 className="text-[34px] font-bold leading-[1.05] tracking-[-0.02em] [overflow-wrap:anywhere] sm:text-[44px]">{scene.name}</h1>
             {scene.description && <p className="mt-2 text-[15px] leading-snug text-white/90">{scene.description}</p>}
           </div>
-          {/* Same switch as the scene cards on Home: on turns the scene on with the fade below, off turns its lights off. */}
+          {/* Same switch as the scene cards on Home: on stacks this scene on top with the fade below, off hands its lights back to the scene underneath. */}
           <div className="flex shrink-0 flex-col items-center gap-1">
             <button
               type="button"

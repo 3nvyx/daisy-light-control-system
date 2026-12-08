@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Menu, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DaisyLogo } from "@/components/daisy-logo";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -128,29 +128,66 @@ function useHideOnScroll(offset = 64, threshold = 6) {
       cancelAnimationFrame(frame);
     };
   }, [offset, threshold]);
-  return hidden;
+  return [hidden, setHidden] as const;
 }
 
-/** Client app shell: a top bar with a menu button and the logo. Everything else lives on one page, so there is no page nav. */
+/**
+ * Client app shell: a top bar with a menu button and the logo. Everything else lives on one page, so there is no page nav.
+ * The bar can be hidden two ways: the chevron collapses it (a small tab at the top edge brings it back), and on pages long
+ * enough to scroll it also slides away while scrolling down and returns on scroll up.
+ */
 export function AppShell({ account, children }: { account: Account | null; children: React.ReactNode }) {
-  const hidden = useHideOnScroll();
+  const [scrollHidden, setScrollHidden] = useHideOnScroll();
+  const [collapsed, setCollapsed] = useState(false);
+  const hideButton = useRef<HTMLButtonElement>(null);
+  const show = () => {
+    setCollapsed(false);
+    setScrollHidden(false);
+    // The tab unmounts; put focus back on the bar's own button once it is no longer inert.
+    requestAnimationFrame(() => hideButton.current?.focus());
+  };
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-background">
-      {/* Slides up out of view while scrolling down, back on scroll up. Keyboard focus inside always brings it back. */}
+      {/* Collapsing animates the row height to 0 so the page moves up; scroll hiding only slides it, so nothing jumps. */}
       <header
-        data-hidden={hidden || undefined}
+        data-hidden={collapsed || scrollHidden || undefined}
+        inert={collapsed}
         className={cn(
-          "sticky top-0 z-30 border-b border-white/[0.06] bg-background/85 backdrop-blur-xl transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-          hidden && "-translate-y-full focus-within:translate-y-0",
+          "sticky top-0 z-30 grid transition-[grid-template-rows,translate] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+          collapsed ? "grid-rows-[0fr]" : "grid-rows-[1fr]",
+          scrollHidden && !collapsed && "-translate-y-full focus-within:translate-y-0",
         )}
       >
-        <div className="mx-auto flex h-16 w-full max-w-[1180px] items-center gap-2 px-4 sm:px-6 lg:px-10">
-          {account && <MenuDrawer account={account} />}
-          <Link href="/home" aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
-            <DaisyLogo />
-          </Link>
+        <div className="min-h-0 overflow-hidden bg-background/85 shadow-[inset_0_-1px_0_rgba(255,255,255,0.06)] backdrop-blur-xl">
+          <div className="mx-auto flex h-16 w-full max-w-[1180px] items-center gap-2 px-4 sm:px-6 lg:px-10">
+            {account && <MenuDrawer account={account} />}
+            <Link href="/home" aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
+              <DaisyLogo />
+            </Link>
+            <button
+              ref={hideButton}
+              type="button"
+              aria-label="Hide top bar"
+              onClick={() => setCollapsed(true)}
+              className="-mr-2 ml-auto flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground"
+            >
+              <ChevronUp className="size-5" />
+            </button>
+          </div>
         </div>
       </header>
+      {collapsed && (
+        <button
+          type="button"
+          aria-label="Show top bar"
+          onClick={show}
+          // Takes focus from the hide button, which goes inert with the bar.
+          autoFocus
+          className="fixed left-1/2 top-[env(safe-area-inset-top)] z-30 flex h-6 w-14 -translate-x-1/2 items-center justify-center rounded-b-2xl bg-card/90 text-foreground ring-1 ring-white/10 backdrop-blur-md transition-colors hover:bg-card-raised"
+        >
+          <ChevronDown className="size-4" />
+        </button>
+      )}
       <div className="mx-auto w-full min-w-0 max-w-[1180px] flex-1 px-4 pb-10 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">{children}</div>
     </div>
   );

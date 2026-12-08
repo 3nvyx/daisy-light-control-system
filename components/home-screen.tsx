@@ -3,10 +3,9 @@
 import { Check, Moon, Search, SlidersHorizontal, Star, Sun } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { activateScene, deactivateScene, toggleFavorite } from "@/app/(client)/actions";
+import { toggleFavorite } from "@/app/(client)/actions";
 import { useBridge } from "@/components/bridge-provider";
 import { BridgeErrorCard } from "@/components/bridge-status";
-import { useClientValue } from "@/components/hooks";
 import type { SceneCard } from "@/lib/client-data";
 import { cn } from "@/lib/utils";
 
@@ -79,7 +78,7 @@ function FilterMenu({ show, sort, onShow, onSort }: { show: Show; sort: Sort; on
 
 /** P2 Home: scene tiles (tap for details, switch for on and off) with All On / All Off and search. Favourites sort first. */
 export function HomeScreen({ bridge, scenes }: Props) {
-  const { error, current, run } = useBridge();
+  const { error, current, setScene, setAll } = useBridge();
   const [favorites, setFavorites] = useState(() => new Map(scenes.map((s) => [s.sceneId, s.isFavorite])));
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<number | null>(null);
@@ -87,35 +86,27 @@ export function HomeScreen({ bridge, scenes }: Props) {
   const [flash, setFlash] = useState<number | null>(null);
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<Sort>("favourites");
-  const activeAt = useClientValue(
-    () => (current.activatedAt ? new Date(current.activatedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : null),
-    null,
-  );
 
   const allOn = scenes.find((s) => s.isDefault && s.name === "All On");
   const allOff = scenes.find((s) => s.isDefault && s.name === "All Off");
   const q = query.trim().toLowerCase();
-  const list = scenes
-    .filter((s) => !s.isDefault && (show === "all" || favorites.get(s.sceneId)))
-    .filter((s) => !q || s.name.toLowerCase().includes(q) || s.description?.toLowerCase().includes(q))
+  // Every scene in display order. All On stacks them in this order, so the last card wins on shared lights.
+  const ordered = scenes
+    .filter((s) => !s.isDefault)
     .sort(
       (a, b) =>
         (sort === "favourites" ? Number(favorites.get(b.sceneId)) - Number(favorites.get(a.sceneId)) : 0) || a.name.localeCompare(b.name),
     );
+  const list = ordered
+    .filter((s) => show === "all" || favorites.get(s.sceneId))
+    .filter((s) => !q || s.name.toLowerCase().includes(q) || s.description?.toLowerCase().includes(q));
 
-  /** Turns a scene on (with its saved fade) or off. All On / All Off only ever turn on. */
+  /** Turns one scene on (stacked on top, with its saved fade) or off. */
   async function setSceneOn(scene: SceneCard, on: boolean) {
     setBusy(scene.sceneId);
     setMessage(null);
-    try {
-      const result = await (on ? activateScene : deactivateScene)(scene.sceneId, scene.transitionTime);
-      if (!result.ok) setMessage(result.error);
-      else if (!(await run({ sceneId: scene.sceneId, ...result, turnOff: !on }))) setMessage("The command didn't reach your Hue Bridge.");
-    } catch {
-      setMessage("Couldn't load this scene. Try again.");
-    } finally {
-      setBusy(null);
-    }
+    setMessage(await setScene(scene.sceneId, on, scene.transitionTime));
+    setBusy(null);
   }
 
   async function star(sceneId: number) {
@@ -125,7 +116,7 @@ export function HomeScreen({ bridge, scenes }: Props) {
     if (!ok) setFavorites((m) => new Map(m).set(sceneId, !next));
   }
 
-  /** One press, one command: All On turns every light on, All Off turns every light off. Pressing inverts the colours. */
+  /** One press, one command: All On turns every scene on, All Off turns every scene off. Pressing inverts the colours. */
   const allButton = (scene: SceneCard | undefined, label: string, Icon: typeof Sun) => {
     if (!scene) return null;
     const inverted = busy === scene.sceneId || flash === scene.sceneId;
@@ -137,7 +128,12 @@ export function HomeScreen({ bridge, scenes }: Props) {
           // Hold the inverted colours briefly so the press reads even when the bridge answers instantly.
           setFlash(scene.sceneId);
           setTimeout(() => setFlash((f) => (f === scene.sceneId ? null : f)), 450);
-          setSceneOn(scene, true);
+          void (async () => {
+            setBusy(scene.sceneId);
+            setMessage(null);
+            setMessage(await setAll(scene.sceneId, scene === allOn, scene.transitionTime, ordered.map((s) => s.sceneId)));
+            setBusy(null);
+          })();
         }}
         className={cn(
           "flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold ring-1 transition-colors duration-150 active:bg-white active:text-black active:ring-white disabled:cursor-progress",
@@ -190,7 +186,7 @@ export function HomeScreen({ bridge, scenes }: Props) {
 
         <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
           {list.map((s) => {
-            const active = current.activeSceneId === s.sceneId;
+            const active = current.activeSceneIds.includes(s.sceneId);
             const fav = favorites.get(s.sceneId);
             return (
               <li key={s.sceneId} className="relative">
@@ -202,7 +198,6 @@ export function HomeScreen({ bridge, scenes }: Props) {
                   <span aria-hidden className={cn("absolute inset-0", SCRIM)} />
                   <span className="relative line-clamp-2 pr-14 text-[19px] font-bold leading-[1.15] tracking-[-0.01em] [overflow-wrap:anywhere]">{s.name}</span>
                   <span className="relative mt-0.5 block truncate pr-14 text-[13px] font-medium text-white">{plural(s.lightCount, "light")}</span>
-                  {active && activeAt && <span className="sr-only">, active since {activeAt}</span>}
                 </Link>
                 <button
                   type="button"
