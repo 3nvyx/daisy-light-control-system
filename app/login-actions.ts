@@ -2,8 +2,14 @@
 
 import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
-import { authConfigured, signIn, signOut } from "@/lib/auth";
+import { authConfigured, googleConfigured, signIn, signOut } from "@/lib/auth";
 import { findDemoAccount, homeFor } from "@/lib/demo-accounts";
+
+/** Real Google sign-in. Lands on "/", which sends designers to /designer and clients to /home. */
+export async function signInWithGoogle() {
+  if (!authConfigured || !googleConfigured) redirect("/?error=not-configured");
+  await signIn("google", { redirectTo: "/" }); // throws Next's redirect to Google
+}
 
 /** Mock Google sign-in: signs straight in as one of the preset accounts. */
 export async function signInAs(accountId: string) {
