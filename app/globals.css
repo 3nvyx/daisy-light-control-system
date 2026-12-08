@@ -214,3 +214,24 @@
     opacity: 0;
   }
 }
+
+/* The sign-in page's daisy plant: a slow sway from the bottom of its stem. */
+.daisy-sway {
+  transform-box: view-box;
+  transform-origin: 0 206px;
+  animation: daisy-sway 4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .daisy-sway {
+    animation: none;
+  }
+}
+@keyframes daisy-sway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { DaisyLogo } from "@/components/daisy-logo";
+import { DaisyPlant } from "@/components/daisy-plant";
 import { GoogleG } from "@/components/google-logo";
 import { signInWithGoogle } from "@/app/login-actions";
 import { authConfigured, googleConfigured } from "@/lib/auth";
@@ -35,8 +35,8 @@ export default async function LoginPage({ searchParams }: PageProps<"/">) {
   return (
     <main className="flex min-h-dvh flex-1 flex-col items-center justify-center bg-primary px-6">
       <h1 className="sr-only">Sign in to Daisy</h1>
-      {/* The page is the logo tile's grey, so the mark sits on it directly. */}
-      <DaisyLogo className="mb-10 gap-2.5 text-[22px] [&_svg]:size-10" />
+      <DaisyPlant />
+      <p className="mb-10 mt-3 text-balance text-center text-[22px] font-semibold text-white">Daisy Lighting Control System</p>
       <div className="w-full max-w-xs" style={{ fontFamily: "Roboto, Arial, sans-serif" }}>
         {errorText && (
           <p role="alert" className="mb-4 rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">
