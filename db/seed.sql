@@ -9,7 +9,7 @@
 -- * NULL Color / Brightness on SCENE_LOAD = inherit from the load's LIGHT_GROUP.
 
 INSERT INTO designer (GoogleID, Email, FirstName, LastName)
-VALUES ('pending:jordan.park@example.com', 'jordan.park@example.com', 'Jordan', 'Park');
+VALUES ('pending:envn001@gmail.com', 'envn001@gmail.com', 'Eric', 'Nguyen');
 
 INSERT INTO client (GoogleID, Email, FirstName, LastName) VALUES
   ('pending:envn001@gmail.com',              'envn001@gmail.com',              'Eric',         'Nguyen'),

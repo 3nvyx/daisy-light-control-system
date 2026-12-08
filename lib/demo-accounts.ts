@@ -14,8 +14,8 @@ export type DemoAccount = {
 };
 
 export const DEMO_ACCOUNTS: readonly DemoAccount[] = [
-  { id: "client", role: "client", name: "Eric Nguyen", email: "envn001@gmail.com", color: "#b45309" },
-  { id: "designer", role: "designer", name: "Jordan Park", email: "jordan.park@example.com", color: "#3f3f46" },
+  { id: "client", role: "client", name: "Yunting Chen", email: "ychen98@student.cccd.edu", color: "#b45309" },
+  { id: "designer", role: "designer", name: "Eric Nguyen", email: "envn001@gmail.com", color: "#3f3f46" },
 ];
 
 export function findDemoAccount(id: unknown): DemoAccount | null {
