@@ -93,7 +93,7 @@
   --destructive: #f87171;
   --border: rgb(255 255 255 / 0.09);
   --input: rgb(255 255 255 / 0.14);
-  --ring: #fcd34d;
+  --ring: rgb(255 255 255 / 0.5);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -107,7 +107,7 @@
   --sidebar-accent: #242427;
   --sidebar-accent-foreground: #f5f5f7;
   --sidebar-border: rgb(255 255 255 / 0.08);
-  --sidebar-ring: #fcd34d;
+  --sidebar-ring: rgb(255 255 255 / 0.5);
 }
 
 .dark {
@@ -154,7 +154,7 @@
   html {
     @apply font-sans;
   }
-  /* One visible focus style everywhere: amber ring, offset from the element. */
+  /* One focus style everywhere, keyboard only (:focus-visible): a soft white ring, offset from the element. No colour. */
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;

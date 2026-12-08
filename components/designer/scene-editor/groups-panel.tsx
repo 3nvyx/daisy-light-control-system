@@ -1,14 +1,13 @@
 "use client";
 
-import { Check, Palette, Plus, Sun, Trash2 } from "lucide-react";
+import { Palette, Plus, Sun, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { LIMITS, type DesignerLight, type DraftGroup, type DraftLoad } from "@/lib/designer/types";
 import { cn } from "@/lib/utils";
 import { ColorPicker } from "./color-picker";
-import { Card, Slider, inputClass, softButton } from "./controls";
+import { Card, Slider, iconButton, inputClass, softButton } from "./controls";
 import { GROUP_PRESETS, loadKey } from "./draft";
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** One colour and brightness for several lights: create, rename, recolour, dim, delete, and pick members. */
 export function GroupsPanel({
@@ -39,11 +38,10 @@ export function GroupsPanel({
     <Card
       id="groups-title"
       title="Light groups"
-      subtitle="One colour and brightness for several lights"
       action={
         !creating && (
-          <button type="button" onClick={() => setCreating(true)} disabled={readOnly} className={cn(softButton, "shrink-0 px-4")}>
-            <Plus className="size-4" /> New group
+          <button type="button" onClick={() => setCreating(true)} disabled={readOnly} aria-label="New group" className={iconButton}>
+            <Plus className="size-5" />
           </button>
         )
       }
@@ -125,7 +123,6 @@ function GroupCard({
           on ? "bg-white text-black" : "bg-white/8 text-foreground hover:bg-white/14",
         )}
       >
-        {on && <Check aria-hidden className="size-4 shrink-0" />}
         {l.name}
       </button>
     );
@@ -165,7 +162,6 @@ function GroupCard({
             onChange={(e) => onChange({ name: e.target.value })}
             className="h-11 w-full min-w-0 rounded-xl bg-transparent px-2 text-[16px] font-bold ring-1 ring-transparent hover:ring-white/10 focus:bg-white/[0.06] aria-[invalid=true]:ring-danger disabled:hover:ring-transparent"
           />
-          <p className="px-2 text-[13px] text-muted-foreground">{plural(members.length, "light")}</p>
         </div>
         <button
           type="button"
@@ -292,7 +288,6 @@ function NewGroupForm({
             </label>
           ))}
         </div>
-        <p className="mt-1 text-[12px] text-muted-foreground">Fine tune it on the group afterwards.</p>
       </fieldset>
       <div>
         <p aria-hidden className="flex justify-between text-[13px] font-semibold text-muted-foreground">

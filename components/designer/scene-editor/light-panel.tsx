@@ -50,7 +50,7 @@ export function LightPanel({
   const overrideWhat = overridesColor && overridesBrightness ? "colour and brightness" : overridesColor ? "colour" : "brightness";
 
   const blink = (
-    <button type="button" onClick={onBlink} disabled={blinking || !canBlink} aria-describedby={`${id}-blink`} className={cn(softButton, "w-full basis-[7rem]", blinking && "disabled:cursor-progress")}>
+    <button type="button" onClick={onBlink} disabled={blinking || !canBlink} aria-describedby={`${id}-blink`} className={cn(softButton, "w-full", blinking && "disabled:cursor-progress")}>
       <Lightbulb className="size-[18px]" />
       {blinking ? "Blinking" : "Blink"}
     </button>
@@ -64,20 +64,15 @@ export function LightPanel({
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-4 rounded-[24px] bg-card p-5">
       {/* Name first, with the scene's on/off for this light beside it, so the most used control never scrolls away. */}
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <h2 id={`${id}-title`} className="text-[20px] font-bold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere]">
-            {light.name}
-          </h2>
-          <p className="mt-0.5 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
-            {light.supportsColor ? "Colour light" : "White light"} on {light.bridgeName}, Hue {light.hueDeviceId}
-          </p>
-        </div>
+      <div className="flex items-center gap-3">
+        <h2 id={`${id}-title`} className="min-w-0 flex-1 text-[20px] font-bold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere]">
+          {light.name}
+          <span className="sr-only">, on {light.bridgeName}</span>
+        </h2>
         {load && (
-          <label className="-mr-2 flex shrink-0 items-center gap-1 text-[13px] font-semibold text-muted-foreground">
-            <span aria-hidden>{load.isOn ? "On" : "Off"}</span>
+          <span className="-mr-2 shrink-0">
             <Switch checked={load.isOn} onChange={(isOn) => onChange({ isOn })} label="Light on in this scene" disabled={readOnly} />
-          </label>
+          </span>
         )}
       </div>
 
@@ -157,13 +152,13 @@ export function LightPanel({
           </div>
 
           {/* Wraps to two rows on a narrow panel instead of squeezing the labels. */}
-          <div className="flex flex-wrap gap-2 *:grow">
+          <div className="flex flex-wrap gap-2 *:grow *:basis-[7rem]">
             {blink}
             <button
               type="button"
               onClick={onRemove}
               disabled={readOnly}
-              className="inline-flex min-h-11 basis-[7rem] items-center justify-center gap-2 rounded-full px-3 text-[15px] font-semibold text-danger transition-colors hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-3 text-[15px] font-semibold text-danger transition-colors hover:bg-danger-soft disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Trash2 className="size-[18px] shrink-0" /> Remove<span className="sr-only"> from scene</span>
             </button>

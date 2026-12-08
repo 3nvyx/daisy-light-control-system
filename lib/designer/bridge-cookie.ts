@@ -12,7 +12,13 @@ export function encodeBridgeCookie(addresses: string[]): string {
 export function decodeBridgeCookie(value: string | undefined): string[] {
   if (!value) return [];
   try {
-    const parsed: unknown = JSON.parse(decodeURIComponent(value));
+    // Raw JSON first: a cookie library may already have decoded the value, and decoding twice breaks a "%" in it.
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      parsed = JSON.parse(decodeURIComponent(value));
+    }
     return Array.isArray(parsed) ? [...new Set(parsed.filter((a): a is string => typeof a === "string" && a.trim() !== ""))] : [];
   } catch {
     return [];

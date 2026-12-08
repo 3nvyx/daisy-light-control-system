@@ -147,7 +147,7 @@ test("list lengths are capped", () => {
   const groups = Array.from({ length: MAX_GROUPS + 1 }, (_, i) => ({ key: `k${i}`, name: `G${i}`, color: "#FFFFFF", brightness: 1 }));
   err(draft({ groups }), /at most 50 groups/);
   const loads = Array.from({ length: MAX_LOADS + 1 }, () => ({ bridgeAddress: A, hueDeviceId: "1", isOn: true }));
-  err(draft({ loads }), /at most 100 lights/);
+  err(draft({ loads }), new RegExp(`at most ${MAX_LOADS} lights`));
 });
 
 test("ids and id lists", () => {

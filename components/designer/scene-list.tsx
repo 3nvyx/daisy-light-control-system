@@ -1,13 +1,12 @@
 "use client";
 
-import { Check, ListFilter, Lock, Plus, Search } from "lucide-react";
+import { Check, ListFilter, Lock, Plus, Router as RouterIcon, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { deleteScene, duplicateScene, setSceneLocked } from "@/app/designer/actions";
-import { BridgeStatusChip } from "@/components/bridge-status";
 import { AllLightsButtons } from "@/components/designer/all-lights";
-import { BridgeSelect, useBridgeTarget } from "@/components/designer/bridge-target";
+import { BRIDGE_SELECT_ID, BridgeSelect, SelectedBridgesStatus, useBridgeTarget } from "@/components/designer/bridge-target";
 import { ConfirmDialog } from "@/components/designer/confirm-dialog";
 import { AssignDialog, type ClientOption } from "@/components/designer/assign-dialog";
 import { SceneTile, type TileAction } from "@/components/designer/scene-tile";
@@ -83,7 +82,8 @@ function FilterMenu({ value, onChange }: { value: Filter; onChange: (f: Filter) 
 /** M2: every scene the designer can assign, with search, a filter, and per-scene actions. */
 export function SceneList({ scenes, clients }: { scenes: DesignerSceneSummary[]; clients: ClientOption[] }) {
   const router = useRouter();
-  const { selected: bridge } = useBridgeTarget();
+  const { bridges, selected } = useBridgeTarget();
+  const hasBridge = selected.length > 0;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [error, setError] = useState<string | null>(null);
@@ -159,7 +159,7 @@ export function SceneList({ scenes, clients }: { scenes: DesignerSceneSummary[];
       ? "No locked scenes."
       : filter === "unassigned"
         ? "Every scene is assigned to a client."
-        : "No scenes yet. Create one to get started.";
+        : `No scenes on ${selected.length === 1 ? "this bridge" : "these bridges"} yet. Create one to get started.`;
 
   const deletingClients = deleting?.clients ?? [];
 
@@ -168,51 +168,89 @@ export function SceneList({ scenes, clients }: { scenes: DesignerSceneSummary[];
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[28px] font-bold tracking-[-0.02em]">Scenes</h1>
         <BridgeSelect />
-        {bridge && <BridgeStatusChip />}
-        <div className="ml-auto flex items-center gap-3">
-          {/* They drive real lights, so only once a bridge is chosen. */}
-          {bridge && <AllLightsButtons onError={setError} />}
-          <Link href="/designer/scenes/new" className={BTN_PRIMARY}>
-            <Plus aria-hidden className="size-[18px]" /> New scene
-          </Link>
-        </div>
+        <SelectedBridgesStatus />
+        {/* They drive real lights and add lights from the chosen bridges, so only once one is chosen. */}
+        {hasBridge && (
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            <AllLightsButtons onError={setError} />
+            <Link href="/designer/scenes/new" className={BTN_PRIMARY}>
+              <Plus aria-hidden className="size-[18px]" /> New scene
+            </Link>
+          </div>
+        )}
       </div>
 
-      <div className="flex items-center gap-2">
-        <label className="relative w-full min-w-0 sm:max-w-md">
-          <span className="sr-only">Search scenes</span>
-          <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search scenes"
-            className="h-11 w-full rounded-full bg-card pl-11 pr-4 text-[15px] ring-1 ring-white/[0.08] transition-shadow placeholder:text-muted-foreground focus-visible:outline-none focus:ring-white/25"
-          />
-        </label>
-        <FilterMenu value={filter} onChange={setFilter} />
-      </div>
+      {hasBridge && (
+        <div className="flex items-center gap-2">
+          <label className="relative w-full min-w-0 sm:max-w-md">
+            <span className="sr-only">Search scenes</span>
+            <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search scenes"
+              className="h-11 w-full rounded-full bg-card pl-11 pr-4 text-[15px] ring-1 ring-white/[0.08] transition-shadow placeholder:text-muted-foreground focus-visible:outline-none focus:ring-white/25"
+            />
+          </label>
+          <FilterMenu value={filter} onChange={setFilter} />
+        </div>
+      )}
 
       {error && <ErrorAlert>{error}</ErrorAlert>}
       <p aria-live="polite" className="sr-only">
         {status}
       </p>
 
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-        {list.map((s) => (
-          <SceneTile key={s.sceneId} scene={s} busy={busyId === s.sceneId} onAction={(a) => onAction(s, a)} />
-        ))}
-        {list.length === 0 && (
-          <li className="col-span-full rounded-[24px] border border-dashed border-white/15 p-8 text-center text-[14px] text-muted-foreground">
-            {emptyText}
-          </li>
-        )}
-      </ul>
+      {hasBridge ? (
+        <>
+          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+            {list.map((s) => (
+              <SceneTile key={s.sceneId} scene={s} busy={busyId === s.sceneId} onAction={(a) => onAction(s, a)} />
+            ))}
+            {list.length === 0 && (
+              <li className="col-span-full rounded-[24px] border border-dashed border-white/15 p-8 text-center text-[14px] text-muted-foreground">
+                {emptyText}
+              </li>
+            )}
+          </ul>
 
-      <p className="flex items-start gap-2 text-[13px] text-muted-foreground">
-        <Lock aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-        Unlock a scene before editing it.
-      </p>
+          <p className="flex items-start gap-2 text-[13px] text-muted-foreground">
+            <Lock aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+            Unlock a scene before editing it.
+          </p>
+        </>
+      ) : (
+        <section className="flex flex-col items-center gap-4 rounded-[24px] border border-dashed border-white/15 px-6 py-12 text-center">
+          <span className="flex size-12 items-center justify-center rounded-full bg-card ring-1 ring-white/[0.08]">
+            <RouterIcon aria-hidden className="size-5 text-muted-foreground" />
+          </span>
+          {bridges.length === 0 ? (
+            <div className="flex max-w-sm flex-col gap-1.5">
+              <h2 className="text-[17px] font-bold">No bridges yet</h2>
+              <p className="text-[14px] leading-snug text-muted-foreground">
+                Scenes are made for a client&apos;s Hue Bridge. Once a client has one, it shows up here.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="flex max-w-sm flex-col gap-1.5">
+                <h2 className="text-[17px] font-bold">Choose bridges to see their scenes</h2>
+                <p className="text-[14px] leading-snug text-muted-foreground">
+                  Pick one or more bridges, or search by client. Their scenes show here, and you can make new ones for their lights.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => document.getElementById(BRIDGE_SELECT_ID)?.click()}
+                className={BTN_PRIMARY}
+              >
+                <RouterIcon aria-hidden className="size-[18px]" /> Choose bridges
+              </button>
+            </>
+          )}
+        </section>
+      )}
 
       <AssignDialog
         key={assigning?.sceneId ?? "closed"}

@@ -118,6 +118,23 @@ export function retryBridge(address: string) {
 
 const NO_STATES: ReadonlyMap<string, ControllerState> = new Map();
 
+/** An external store over several bridges' controllers. `get` returns the same map until one state changes. */
+function statesStore(list: string[]) {
+  let last: { states: ControllerState[]; map: ReadonlyMap<string, ControllerState> } | null = null;
+  return {
+    subscribe: (cb: () => void) => {
+      const offs = list.map((a) => subscribeTo(liveBridgeKey(a), a, cb));
+      return () => offs.forEach((off) => off());
+    },
+    get: () => {
+      const states = list.map((a) => entryFor(liveBridgeKey(a), a).controller.getState());
+      if (last && last.states.every((s, i) => s === states[i])) return last.map;
+      last = { states, map: new Map(list.map((a, i) => [a, states[i]])) };
+      return last.map;
+    },
+  };
+}
+
 /**
  * The live state of several designer bridges (by address), re-rendering when any of them changes. Keeps a
  * connection open to each while mounted. `addresses` is compared by value. The map only changes identity
@@ -125,22 +142,7 @@ const NO_STATES: ReadonlyMap<string, ControllerState> = new Map();
  */
 export function useBridgeStates(addresses: string[]): ReadonlyMap<string, ControllerState> {
   const id = JSON.stringify([...new Set(addresses)]);
-  const store = useMemo(() => {
-    const list = JSON.parse(id) as string[];
-    let last: { states: ControllerState[]; map: ReadonlyMap<string, ControllerState> } | null = null;
-    return {
-      subscribe: (cb: () => void) => {
-        const offs = list.map((a) => subscribeTo(liveBridgeKey(a), a, cb));
-        return () => offs.forEach((off) => off());
-      },
-      get: () => {
-        const states = list.map((a) => entryFor(liveBridgeKey(a), a).controller.getState());
-        if (last && last.states.every((s, i) => s === states[i])) return last.map;
-        last = { states, map: new Map(list.map((a, i) => [a, states[i]])) };
-        return last.map;
-      },
-    };
-  }, [id]);
+  const store = useMemo(() => statesStore(JSON.parse(id) as string[]), [id]);
   return useSyncExternalStore(store.subscribe, store.get, () => NO_STATES);
 }
 

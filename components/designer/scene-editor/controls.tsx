@@ -11,6 +11,10 @@ export const pillButton =
 export const softButton =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-white/8 px-4 text-[15px] font-semibold transition-colors hover:bg-white/14 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/8";
 
+/** Round 44px icon button on a card (the cards' + buttons). Give it an aria-label. */
+export const iconButton =
+  "flex size-11 shrink-0 items-center justify-center rounded-full bg-white/8 transition-colors hover:bg-white/14 disabled:cursor-not-allowed disabled:opacity-40";
+
 export const inputClass =
   "h-12 w-full rounded-2xl bg-white/[0.06] px-4 text-[15px] ring-1 ring-white/[0.12] placeholder:text-muted-foreground aria-[invalid=true]:ring-danger disabled:opacity-60";
 
@@ -159,7 +163,7 @@ export function Card({
 }) {
   return (
     <section aria-labelledby={id} className={cn("min-w-0 rounded-[24px] bg-card p-5", className)}>
-      <div className="flex items-start gap-3">
+      <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <h2 id={id} className="text-[17px] font-bold [overflow-wrap:anywhere]">
             {title}

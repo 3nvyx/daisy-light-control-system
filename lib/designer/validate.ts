@@ -4,7 +4,7 @@ import { lightKey, LIMITS, type ActionResult, type DraftGroup, type DraftLoad, t
 
 /** Caps on list lengths, so a forged request can't send huge arrays. */
 export const MAX_GROUPS = 50;
-export const MAX_LOADS = 100;
+export const MAX_LOADS = 1000;
 export const MAX_IDS = 1000;
 
 const COLOR = /^#[0-9A-F]{6}$/;

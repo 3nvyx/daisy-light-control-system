@@ -3,20 +3,21 @@
 import { ChevronLeft, Lock, LockOpen, RotateCcw, Save } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createScene, saveScene, setSceneLocked } from "@/app/designer/actions";
-import { useBridge } from "@/components/bridge-provider";
-import { BridgePicker } from "@/components/designer/bridge-target";
+import { liveBridgeKey } from "@/components/bridge-provider";
+import { useLiveBridges } from "@/components/designer/bridge-target";
 import { ConfirmDialog } from "@/components/designer/confirm-dialog";
-import { blinkSteps, draftLightOp, draftOps, restoreOp } from "@/lib/designer/preview";
+import { blinkSteps, draftLightOp, draftOpsByBridge, restoreOp } from "@/lib/designer/preview";
+import type { HueOp } from "@/lib/bridge/types";
 import type { DesignerLight, DraftGroup, DraftLoad, SceneDraft, SceneForEditor } from "@/lib/designer/types";
 import { cn } from "@/lib/utils";
 import { Switch, pillButton } from "./controls";
-import { hasErrors, newGroup, newLoad, sameDraft, toDraft, validateDraft } from "./draft";
+import { hasErrors, loadKey, newGroup, newLoad, sameDraft, toDraft, validateDraft } from "./draft";
 import { GroupsPanel } from "./groups-panel";
 import { LightList } from "./light-list";
 import { LightPanel } from "./light-panel";
-import { SceneDetails } from "./scene-details";
+import { SceneDescription, SceneTitle } from "./scene-details";
 
 const PREVIEW_DEBOUNCE_MS = 150;
 const BLINK_STEP_MS = 400;
@@ -44,13 +45,18 @@ export function SceneEditor({
 }: {
   scene: SceneForEditor | null;
   initialDraft: SceneDraft;
+  /** The lights of the chosen bridges and of any bridge the scene uses, ordered by bridge then light. */
   lights: DesignerLight[];
   /** Names of the designer's other scenes, for the unique-name check. */
   otherSceneNames: string[];
 }) {
   const router = useRouter();
-  // bridgeId: the bridge chosen on the Scenes page, or null (then Preview is off and can't be turned on).
-  const { sendOps, snapshot, bridgeId } = useBridge();
+  // Every bridge with a light in the editor. None (no bridge chosen, scene uses none): Preview and Blink are off.
+  const addresses = useMemo(() => [...new Set(lights.map((l) => l.bridgeAddress))], [lights]);
+  const lightByKey = useMemo(() => new Map(lights.map((l) => [l.key, l])), [lights]);
+  const live = useLiveBridges(addresses);
+  const { sendTo } = live; // stable identity
+  const hasBridge = addresses.length > 0;
   const sceneId = scene?.sceneId ?? null;
 
   const [baseline, setBaseline] = useState(initialDraft);
@@ -58,7 +64,12 @@ export function SceneEditor({
   const [locked, setLocked] = useState(scene?.isLocked ?? false);
   // The saved version this editor is based on; a save is refused if someone saved a newer one.
   const [version, setVersion] = useState(scene?.lastModified);
-  const [selectedId, setSelectedId] = useState<string | null>(() => initialDraft.loads[0]?.hueDeviceId ?? lights[0]?.hueDeviceId ?? null);
+  // Selection, loads and group members are keyed by light key (bridge address + HueDeviceID), never a bare HueDeviceID.
+  // Starts on the first light in the scene, in list order (bridge, then light), else the first light.
+  const [selectedKey, setSelectedKey] = useState<string | null>(() => {
+    const inScene = new Set(initialDraft.loads.map(loadKey));
+    return (lights.find((l) => inScene.has(l.key)) ?? lights[0])?.key ?? null;
+  });
   const [preview, setPreview] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [blinking, setBlinking] = useState<string | null>(null);
@@ -87,21 +98,41 @@ export function SceneEditor({
   // A new scene can be saved as soon as it's valid; a saved one only when something changed.
   const canSave = !locked && busy === null && valid && (sceneId === null || dirty);
 
-  // The bridge context changes on every light update; read it through refs so effects don't re-run.
-  const bridgeRef = useRef({ sendOps, snapshot });
+  // The live bridges change on every light update; read snapshots through a ref so effects don't re-run.
+  const liveRef = useRef(live);
   useEffect(() => {
-    bridgeRef.current = { sendOps, snapshot };
+    liveRef.current = live;
   });
 
-  // Preview on lights: the whole draft, debounced, no fade.
+  // Preview on lights: the whole draft, debounced, no fade. Each bridge gets only its own lights' ops.
   useEffect(() => {
-    if (!preview || !bridgeId) return;
+    if (!preview || !hasBridge) return;
+    let stale = false;
     const t = setTimeout(async () => {
-      const ok = await bridgeRef.current.sendOps(draftOps(draft, lights));
-      setPreviewError(ok ? null : "The preview didn't reach the lights. It tries again on your next change.");
+      // In local mode every address is the same board: send it one bridge's lights, not each bridge's in turn.
+      const seen = new Set<string>();
+      const byBridge = [...draftOpsByBridge(draft, lights)].filter(([address]) => {
+        const key = liveBridgeKey(address);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      const results = await Promise.all(byBridge.map(([address, ops]) => sendTo(address, ops)));
+      if (stale) return; // a newer change (or Preview off) has taken over
+      const failed = byBridge.filter((_, i) => !results[i]).map(([address]) => lights.find((l) => l.bridgeAddress === address)?.bridgeName ?? address);
+      setPreviewError(
+        failed.length === 0
+          ? null
+          : byBridge.length === 1
+            ? "The preview didn't reach the lights. It tries again on your next change."
+            : `The preview didn't reach ${failed.join(", ")}. It tries again on your next change.`,
+      );
     }, PREVIEW_DEBOUNCE_MS);
-    return () => clearTimeout(t);
-  }, [preview, draft, lights, bridgeId]);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [preview, draft, lights, hasBridge, sendTo]);
 
   // Warn before closing the tab or reloading with unsaved changes.
   useEffect(() => {
@@ -120,11 +151,22 @@ export function SceneEditor({
     setError(null);
     setStatus("");
   };
-  const updateLoad = (id: string, patch: Partial<DraftLoad>) =>
-    edit((d) => ({ ...d, loads: d.loads.map((l) => (l.hueDeviceId === id ? { ...l, ...patch } : l)) }));
-  const addLoad = (id: string, groupKey: string | null = null) =>
-    edit((d) => (d.loads.some((l) => l.hueDeviceId === id) ? d : { ...d, loads: [...d.loads, newLoad(id, groupKey)] }));
-  const removeLoad = (id: string) => edit((d) => ({ ...d, loads: d.loads.filter((l) => l.hueDeviceId !== id) }));
+  const updateLoad = (key: string, patch: Partial<DraftLoad>) =>
+    edit((d) => ({ ...d, loads: d.loads.map((l) => (loadKey(l) === key ? { ...l, ...patch } : l)) }));
+  /** Lights from `lights` join the scene, without a group (keys already in it, or with no known light, are skipped). */
+  const addLoads = (keys: string[]) =>
+    edit((d) => {
+      const have = new Set(d.loads.map(loadKey));
+      const added = keys.flatMap((k) => {
+        const light = lightByKey.get(k);
+        if (!light || have.has(k)) return [];
+        have.add(k);
+        return [newLoad(light.bridgeAddress, light.hueDeviceId)];
+      });
+      return added.length ? { ...d, loads: [...d.loads, ...added] } : d;
+    });
+  const addLoad = (key: string) => addLoads([key]);
+  const removeLoad = (key: string) => edit((d) => ({ ...d, loads: d.loads.filter((l) => loadKey(l) !== key) }));
   const updateGroup = (key: string, patch: Partial<DraftGroup>) =>
     edit((d) => ({ ...d, groups: d.groups.map((g) => (g.key === key ? { ...g, ...patch } : g)) }));
   const deleteGroup = (key: string) =>
@@ -134,15 +176,17 @@ export function SceneEditor({
       loads: d.loads.map((l) => (l.groupKey === key ? { ...l, groupKey: null } : l)),
     }));
   /** A light is in at most one group: joining this one leaves any other. Not in the scene yet → adds it. */
-  const toggleMember = (key: string, id: string) =>
+  const toggleMember = (groupKey: string, key: string) =>
     edit((d) => {
-      const load = d.loads.find((l) => l.hueDeviceId === id);
-      if (!load) return { ...d, loads: [...d.loads, newLoad(id, key)] };
-      return { ...d, loads: d.loads.map((l) => (l.hueDeviceId === id ? { ...l, groupKey: l.groupKey === key ? null : key } : l)) };
+      if (!d.loads.some((l) => loadKey(l) === key)) {
+        const light = lightByKey.get(key);
+        return light ? { ...d, loads: [...d.loads, newLoad(light.bridgeAddress, light.hueDeviceId, groupKey)] } : d;
+      }
+      return { ...d, loads: d.loads.map((l) => (loadKey(l) === key ? { ...l, groupKey: l.groupKey === groupKey ? null : groupKey } : l)) };
     });
 
-  function select(id: string) {
-    setSelectedId(id);
+  function select(key: string) {
+    setSelectedKey(key);
     // Phones stack the panel under the list: bring it into view if it's below the fold.
     const panel = panelRef.current;
     if (panel && window.matchMedia("(max-width: 767px)").matches && panel.getBoundingClientRect().top > window.innerHeight * 0.6) {
@@ -206,13 +250,16 @@ export function SceneEditor({
     setStatus("Changes reverted");
   }
 
-  /** Off and back twice via sendOps (the simulator ignores Hue's alert), ending where it started. */
-  async function blink(id: string) {
-    if (blinking) return;
-    setBlinking(id);
+  /** Off and back twice on the light's own bridge (the simulator ignores Hue's alert), ending where it started. */
+  async function blink(key: string) {
+    const light = lightByKey.get(key);
+    if (blinking || !light) return;
+    setBlinking(key);
     setPreviewError(null);
-    const { sendOps: send, snapshot: snap } = bridgeRef.current;
-    const restore = preview ? draftLightOp(draft, lights, id) : restoreOp(id, snap.lights[id]?.target ?? snap.lights[id]?.state);
+    const { bridgeAddress: address, hueDeviceId: id } = light;
+    const send = (ops: HueOp[]) => sendTo(address, ops);
+    const snap = liveRef.current.snapshotOf(address);
+    const restore = preview ? draftLightOp(draft, lights, key) : restoreOp(id, snap.lights[id]?.target ?? snap.lights[id]?.state);
     const steps = blinkSteps(id, restore);
     for (let i = 0; i < steps.length; i++) {
       if (!(await send(steps[i]))) {
@@ -226,8 +273,8 @@ export function SceneEditor({
     setBlinking(null);
   }
 
-  const selectedLight = lights.find((l) => l.hueDeviceId === selectedId) ?? null;
-  const selectedLoad = draft.loads.find((l) => l.hueDeviceId === selectedId) ?? null;
+  const selectedLight = (selectedKey && lightByKey.get(selectedKey)) || null;
+  const selectedLoad = draft.loads.find((l) => loadKey(l) === selectedKey) ?? null;
   const title = draft.name.trim() || baseline.name.trim() || "New scene";
   const message = error ?? previewError;
 
@@ -257,7 +304,13 @@ export function SceneEditor({
             <ChevronLeft className="size-6" />
           </Link>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="min-w-0 text-[24px] font-bold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere] sm:text-[28px]">{title}</h1>
+            <SceneTitle
+              name={draft.name}
+              fallback={baseline.name.trim() || "New scene"}
+              error={errors.name}
+              readOnly={readOnly}
+              onChange={(name) => edit((d) => ({ ...d, name }))}
+            />
             {dirty && (
               <span className="shrink-0 rounded-full bg-amber-soft px-2.5 py-1 text-[12px] font-semibold text-amber-foreground">Unsaved changes</span>
             )}
@@ -266,15 +319,12 @@ export function SceneEditor({
 
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center md:ml-auto">
           <div className="flex items-center justify-between gap-3 sm:mr-1 sm:justify-start">
-            <div className="flex min-w-0 flex-col">
-              <span id="preview-label" className="text-[15px] font-semibold">
-                Preview on lights
-              </span>
-              <BridgePicker />
-            </div>
+            <span id="preview-label" className="text-[15px] font-semibold">
+              Preview on lights
+            </span>
             <Switch
-              checked={preview && !!bridgeId}
-              disabled={!bridgeId}
+              checked={preview && hasBridge}
+              disabled={!hasBridge}
               onChange={(on) => {
                 setPreview(on);
                 if (!on) setPreviewError(null);
@@ -308,6 +358,15 @@ export function SceneEditor({
           {status}
         </p>
       </header>
+
+      {/* Under the title, outside the sticky header so a long description scrolls away with the page. */}
+      <SceneDescription
+        description={draft.description}
+        error={errors.description}
+        readOnly={readOnly}
+        onChange={(description) => edit((d) => ({ ...d, description }))}
+        className="-mt-3 pl-9 md:-mt-2"
+      />
 
       {locked && (
         <div className="flex flex-col gap-3 rounded-[24px] bg-card p-5 ring-1 ring-white/10 sm:flex-row sm:items-center">
@@ -350,14 +409,19 @@ export function SceneEditor({
             lights={lights}
             loads={draft.loads}
             groups={draft.groups}
-            selectedId={selectedId}
+            selectedKey={selectedKey}
             readOnly={readOnly}
             onSelect={select}
-            onAdd={(id) => {
-              addLoad(id);
-              setSelectedId(id);
+            onAdd={(key) => {
+              addLoad(key);
+              setSelectedKey(key);
             }}
-            onToggle={(id, isOn) => updateLoad(id, { isOn })}
+            onAddMany={(keys) => {
+              addLoads(keys);
+              if (keys[0]) select(keys[0]);
+            }}
+            onToggle={(key, isOn) => updateLoad(key, { isOn })}
+            bridgeStatus={live.shownStatusOf}
           />
         </div>
 
@@ -370,17 +434,17 @@ export function SceneEditor({
           )}
         >
           <LightPanel
-            key={selectedId ?? "none"}
+            key={selectedKey ?? "none"}
             light={selectedLight}
             load={selectedLoad}
             groups={draft.groups}
             readOnly={readOnly}
             blinking={blinking !== null}
-            canBlink={!!bridgeId}
-            onChange={(patch) => selectedId && updateLoad(selectedId, patch)}
-            onAdd={() => selectedId && addLoad(selectedId)}
-            onRemove={() => selectedId && removeLoad(selectedId)}
-            onBlink={() => selectedId && blink(selectedId)}
+            canBlink={hasBridge}
+            onChange={(patch) => selectedKey && updateLoad(selectedKey, patch)}
+            onAdd={() => selectedKey && addLoad(selectedKey)}
+            onRemove={() => selectedKey && removeLoad(selectedKey)}
+            onBlink={() => selectedKey && blink(selectedKey)}
           />
         </div>
 
@@ -395,14 +459,6 @@ export function SceneEditor({
             onChange={updateGroup}
             onDelete={(group) => setConfirm({ kind: "group", group })}
             onToggleMember={toggleMember}
-          />
-          <SceneDetails
-            name={draft.name}
-            description={draft.description}
-            nameError={errors.name}
-            descriptionError={errors.description}
-            readOnly={readOnly}
-            onChange={(patch) => edit((d) => ({ ...d, ...patch }))}
           />
         </div>
       </div>

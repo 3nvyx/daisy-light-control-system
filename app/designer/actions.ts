@@ -17,7 +17,7 @@ import {
   updateSceneLocked,
 } from "@/lib/db/designer-queries";
 import { getSceneForEditor, requireDesignerId } from "@/lib/designer/data";
-import { LIMITS, type ActionResult, type SceneDraft, type SceneForEditor } from "@/lib/designer/types";
+import { lightKey, LIMITS, type ActionResult, type SceneDraft, type SceneForEditor } from "@/lib/designer/types";
 import { copyName, isId, parseIds, validateDraft } from "@/lib/designer/validate";
 
 // Every action re-checks the session and its arguments: Server Actions are reachable by direct POST.
@@ -44,8 +44,9 @@ function revalidateScenes(sceneIds: number[]) {
   }
 }
 
-async function knownLightIds() {
-  return new Set((await listLightRows()).map((l) => l.hueDeviceId));
+/** lightKey of every light on every bridge: a scene may use any bridge, selected in the menu or not. */
+async function knownLights() {
+  return new Set((await listLightRows()).map((l) => lightKey(l.bridgeAddress, l.hueDeviceId)));
 }
 
 /** Why a guarded write changed nothing: the scene was deleted, or locked, in the meantime. */
@@ -61,7 +62,7 @@ async function ownScene(designerId: number, sceneId: number) {
 
 export async function createScene(draft: SceneDraft): Promise<ActionResult<{ sceneId: number }>> {
   const designerId = await requireDesignerId();
-  const valid = validateDraft(draft, await knownLightIds());
+  const valid = validateDraft(draft, await knownLights());
   if (!valid.ok) return valid;
   if (await sceneNameTaken(designerId, valid.value.name)) return fail(DUPLICATE_NAME);
   try {
@@ -87,9 +88,11 @@ export async function saveScene(
   if (current.isLocked) return fail(LOCKED);
   // Saved elsewhere since this editor loaded it (another tab): don't overwrite that save.
   if (typeof expectedLastModified === "string" && expectedLastModified !== current.lastModified) return fail(CHANGED);
-  const valid = validateDraft(draft, await knownLightIds());
+  const valid = validateDraft(draft, await knownLights());
   if (!valid.ok) return valid;
   if (await sceneNameTaken(designerId, valid.value.name, sceneId)) return fail(DUPLICATE_NAME);
+  // The version kept in PreviousVersion: every bridge's lights (getSceneForEditor reads them all), each with
+  // its bridgeAddress. Older snapshots have no bridgeAddress; nothing reads PreviousVersion back yet.
   const { name, description, groups, loads } = current;
   try {
     const saved = await updateScene(designerId, sceneId, valid.value, { name, description, groups, loads }, expectedLastModified);
@@ -125,6 +128,7 @@ export async function duplicateScene(sceneId: number): Promise<ActionResult<{ sc
   if (!source) return fail(NOT_FOUND);
   if (source.isDefault) return fail("Built-in scenes can't be duplicated.");
   const name = copyName(source.name, await listSceneNames(designerId));
+  // source.loads covers every bridge the scene uses, each with its bridgeAddress, so the copy has the same lights.
   try {
     const copyId = await insertScene(designerId, { ...source, name });
     revalidateScenes([copyId]);

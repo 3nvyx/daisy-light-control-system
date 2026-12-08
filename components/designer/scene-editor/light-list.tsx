@@ -1,10 +1,11 @@
 "use client";
 
 import { Plus, Search, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { DesignerLight, DraftGroup, DraftLoad } from "@/lib/designer/types";
 import { cn } from "@/lib/utils";
-import { Card, Switch, inputClass } from "./controls";
+import { AddLightsDialog } from "./add-lights-dialog";
+import { Card, Switch, iconButton, inputClass } from "./controls";
 import { displayColor, effective, loadKey } from "./draft";
 
 /** Above this many lights the list gets a search field. */
@@ -38,7 +39,9 @@ export function LightList({
   readOnly,
   onSelect,
   onAdd,
+  onAddMany,
   onToggle,
+  bridgeStatus,
 }: {
   lights: DesignerLight[];
   loads: DraftLoad[];
@@ -47,16 +50,22 @@ export function LightList({
   readOnly: boolean;
   onSelect: (key: string) => void;
   onAdd: (key: string) => void;
+  /** From the "Add light" picker: one or more light keys, in list order. */
+  onAddMany: (keys: string[]) => void;
   onToggle: (key: string, on: boolean) => void;
+  /** A bridge's live status, shown beside its heading when there are several bridges. */
+  bridgeStatus?: (address: string) => { label: string; dot: string } | null;
 }) {
   const id = useId();
   const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
   const byKey = new Map(loads.map((l) => [loadKey(l), l]));
   const groupByKey = new Map(groups.map((g) => [g.key, g]));
   const sections = sectionsOf(lights);
   const several = sections.length > 1;
-  const inScene = lights.filter((l) => byKey.has(l.key)).length;
   const searchable = lights.length >= SEARCH_FROM;
+  const candidates = lights.filter((l) => !byKey.has(l.key));
+  const allIn = lights.length > 0 && candidates.length === 0;
 
   // A bridge whose name matches shows all its lights; otherwise only the lights whose name matches.
   const q = searchable ? fold(query) : "";
@@ -67,19 +76,11 @@ export function LightList({
     : sections;
   const shownCount = shown.reduce((n, s) => n + s.lights.length, 0);
 
-  const subtitle =
-    sections.length === 0
-      ? "No bridge chosen. Choose bridges on the Scenes page."
-      : several
-        ? `${inScene} of ${plural(lights.length, "light")} on ${sections.length} bridges`
-        : `${inScene} of ${plural(lights.length, "light")} on ${sections[0].name}`;
-
   const row = (light: DesignerLight) => {
     const load = byKey.get(light.key);
     const group = load?.groupKey ? groupByKey.get(load.groupKey) : undefined;
     const look = load && effective(load, group);
     const lit = !!load && load.isOn && (look?.brightness ?? 0) > 0;
-    const custom = !!load && !!group && ((light.supportsColor && load.color !== null) || load.brightness !== null);
     const selected = selectedKey === light.key;
     return (
       <li
@@ -103,11 +104,8 @@ export function LightList({
               {light.name}
               {several && <span className="sr-only">, {light.bridgeName}</span>}
             </span>
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground">
-              <span className="[overflow-wrap:anywhere]">{!load ? "Not in scene" : group ? `${group.name.trim() || "Unnamed"} group` : "No group"}</span>
-              {custom && (
-                <span className="shrink-0 rounded-full bg-amber-soft px-2 text-[11px] font-semibold leading-[18px] text-amber-foreground">Custom</span>
-              )}
+            <span className="block text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
+              {!load ? "Not in scene" : group ? `${group.name.trim() || "Unnamed"} group` : "No group"}
             </span>
           </span>
           {load && (
@@ -141,7 +139,23 @@ export function LightList({
   };
 
   return (
-    <Card id="lights-title" title="Lights in scene" subtitle={subtitle}>
+    <Card
+      id="lights-title"
+      title="Lights in scene"
+      subtitle={sections.length === 0 ? "No bridge chosen. Choose bridges on the Scenes page." : undefined}
+      action={<AddLightButton allIn={allIn} disabled={readOnly || lights.length === 0} onOpen={() => setAdding(true)} several={several} />}
+    >
+      {adding && (
+        <AddLightsDialog
+          candidates={candidates}
+          severalBridges={several}
+          onClose={() => setAdding(false)}
+          onAdd={(keys) => {
+            setAdding(false);
+            onAddMany(keys);
+          }}
+        />
+      )}
       {searchable && (
         <div role="search" className="relative mt-3">
           <label htmlFor={`${id}-search`} className="sr-only">
@@ -178,13 +192,20 @@ export function LightList({
 
       {several ? (
         <div className="mt-3 flex flex-col gap-4">
-          {shown.map((s) => {
+          {shown.map((s, i) => {
             const all = sections.find((x) => x.address === s.address)?.lights ?? s.lights;
             const count = all.filter((l) => byKey.has(l.key)).length;
+            const status = bridgeStatus?.(s.address);
             return (
-              <section key={s.address} aria-labelledby={`${id}-${s.address}`}>
-                <h3 id={`${id}-${s.address}`} className="flex flex-wrap items-baseline justify-between gap-x-3 px-1 pb-1">
-                  <span className="text-[14px] font-bold [overflow-wrap:anywhere]">{s.name}</span>
+              <section key={s.address} aria-labelledby={`${id}-bridge-${i}`}>
+                <h3 id={`${id}-bridge-${i}`} className="flex flex-wrap items-baseline justify-between gap-x-3 px-1 pb-1">
+                  <span className="flex min-w-0 items-baseline gap-2 text-[14px] font-bold [overflow-wrap:anywhere]">
+                    {status && <span aria-hidden className={cn("size-2 shrink-0 translate-y-[-1px] self-center rounded-full", status.dot)} />}
+                    <span className="min-w-0">
+                      {s.name}
+                      {status && <span className="sr-only">, {status.label.toLowerCase()}</span>}
+                    </span>
+                  </span>
                   <span className="text-[13px] tabular-nums text-muted-foreground">
                     {count} of {all.length} in scene
                   </span>
@@ -198,5 +219,54 @@ export function LightList({
         <ul className="-mx-2 mt-3 flex flex-col gap-1">{shown.flatMap((s) => s.lights.map(row))}</ul>
       )}
     </Card>
+  );
+}
+
+/**
+ * The card's + button. Opens the light picker; when every light is already in the scene it opens a small card
+ * under the button saying so instead, closed by tapping anywhere else or Esc.
+ */
+function AddLightButton({ allIn, disabled, several, onOpen }: { allIn: boolean; disabled: boolean; several: boolean; onOpen: () => void }) {
+  const id = useId();
+  const [notice, setNotice] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!notice) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !wrap.current?.contains(e.target as Node)) setNotice(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [notice]);
+
+  return (
+    <div ref={wrap} className="relative">
+      <button
+        type="button"
+        onClick={() => (allIn ? setNotice((n) => !n) : onOpen())}
+        disabled={disabled}
+        aria-label="Add light"
+        aria-expanded={allIn ? notice : undefined}
+        aria-controls={allIn && notice ? `${id}-notice` : undefined}
+        className={iconButton}
+      >
+        <Plus className="size-5" />
+      </button>
+      {notice && (
+        <div
+          id={`${id}-notice`}
+          role="status"
+          className="absolute right-0 top-full z-40 mt-2 w-[min(16rem,calc(100vw-2rem))] rounded-[20px] bg-popover p-4 shadow-[0_12px_40px_rgba(0,0,0,0.6)] ring-1 ring-white/10"
+        >
+          <p className="text-[15px] font-semibold">All lights are added</p>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">Every light on {several ? "these bridges" : "this bridge"} is already in the scene.</p>
+        </div>
+      )}
+    </div>
   );
 }
