@@ -12,7 +12,7 @@ import { blinkSteps, draftLightOp, draftOpsByBridge, restoreOp } from "@/lib/des
 import type { HueOp } from "@/lib/bridge/types";
 import type { DesignerLight, DraftGroup, DraftLoad, SceneDraft, SceneForEditor } from "@/lib/designer/types";
 import { cn } from "@/lib/utils";
-import { Switch, pillButton } from "./controls";
+import { pillButton } from "./controls";
 import { hasErrors, loadKey, newGroup, newLoad, sameDraft, toDraft, validateDraft } from "./draft";
 import { GroupsPanel } from "./groups-panel";
 import { LightList } from "./light-list";
@@ -70,6 +70,7 @@ export function SceneEditor({
     const inScene = new Set(initialDraft.loads.map(loadKey));
     return (lights.find((l) => inScene.has(l.key)) ?? lights[0])?.key ?? null;
   });
+  // Changes go to the lights live, from the first edit on: just opening a scene leaves the room as it is.
   const [preview, setPreview] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [blinking, setBlinking] = useState<string | null>(null);
@@ -148,6 +149,7 @@ export function SceneEditor({
   // ---- draft updates ----
   const edit = (fn: (d: SceneDraft) => SceneDraft) => {
     setDraft(fn);
+    setPreview(true);
     setError(null);
     setStatus("");
   };
@@ -196,21 +198,27 @@ export function SceneEditor({
   }
 
   // ---- actions ----
-  async function save() {
-    if (!canSave) return;
+  /** Saves the draft. With `leave`, goes back to the scene list once saved. Returns the error, or null. */
+  async function save({ leave = false } = {}): Promise<string | null> {
+    if (!canSave) return valid ? "The scene can't be saved right now." : "Fix the highlighted fields first.";
     setBusy("save");
     setError(null);
     const payload = forSave(draft);
+    const fail = (message: string) => {
+      if (!leave) setError(message); // when leaving, the dialog shows it
+      return message;
+    };
     try {
       if (sceneId === null) {
         const r = await createScene(payload);
-        if (!r.ok) return setError(r.error);
-        setBaseline(draft); // nothing unsaved while the saved scene's page loads
+        if (!r.ok) return fail(r.error);
+        setBaseline(draft); // nothing unsaved while the next page loads
         setStatus("Scene created");
-        router.replace(`/designer/scenes/${r.value.sceneId}`);
+        if (leave) router.push("/designer");
+        else router.replace(`/designer/scenes/${r.value.sceneId}`);
       } else {
         const r = await saveScene(sceneId, payload, version);
-        if (!r.ok) return setError(r.error);
+        if (!r.ok) return fail(r.error);
         // Saving re-creates groups, so their keys change: the saved scene is the new draft.
         const saved = toDraft(r.value);
         setBaseline(saved);
@@ -218,9 +226,11 @@ export function SceneEditor({
         setLocked(r.value.isLocked);
         setVersion(r.value.lastModified);
         setStatus("Changes saved");
+        if (leave) router.push("/designer");
       }
+      return null;
     } catch {
-      setError("Couldn't save the scene. Check your connection and try again.");
+      return fail("Couldn't save the scene. Check your connection and try again.");
     } finally {
       setBusy(null);
     }
@@ -318,20 +328,6 @@ export function SceneEditor({
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center md:ml-auto">
-          <div className="flex items-center justify-between gap-3 sm:mr-1 sm:justify-start">
-            <span id="preview-label" className="text-[15px] font-semibold">
-              Preview on lights
-            </span>
-            <Switch
-              checked={preview && hasBridge}
-              disabled={!hasBridge}
-              onChange={(on) => {
-                setPreview(on);
-                if (!on) setPreviewError(null);
-              }}
-              label="Preview on lights"
-            />
-          </div>
           <div className="flex gap-2 *:flex-1 sm:*:flex-none">
           <button type="button" onClick={revert} disabled={!dirty || readOnly} className={pillButton}>
             <RotateCcw className="size-4" /> Revert
@@ -344,7 +340,7 @@ export function SceneEditor({
           )}
           <button
             type="button"
-            onClick={save}
+            onClick={() => save()}
             disabled={!canSave}
             aria-busy={busy === "save"}
             className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-cta px-5 text-[15px] font-semibold text-cta-foreground transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
@@ -376,7 +372,7 @@ export function SceneEditor({
             </span>
             <div className="min-w-0">
               <p className="text-[17px] font-bold">Locked. Unlock to edit.</p>
-              <p className="text-[13px] text-muted-foreground">You can still preview it and blink lights.</p>
+              <p className="text-[13px] text-muted-foreground">You can still blink lights to find them.</p>
             </div>
           </div>
           <button
@@ -465,16 +461,23 @@ export function SceneEditor({
 
       <ConfirmDialog
         open={confirm?.kind === "leave"}
-        title="Leave without saving?"
-        confirmLabel="Leave"
+        title="Save before leaving?"
+        confirmLabel="Save and leave"
         cancelLabel="Keep editing"
-        onCancel={() => setConfirm(null)}
-        onConfirm={() => {
+        tone="neutral"
+        extraLabel="Discard changes"
+        onExtra={() => {
           setConfirm(null);
           router.push("/designer");
         }}
+        onCancel={() => setConfirm(null)}
+        onConfirm={async () => {
+          const failed = await save({ leave: true });
+          if (!failed) setConfirm(null);
+          return failed;
+        }}
       >
-        Your changes to {title} will be lost.
+        Your changes to {title} aren&apos;t saved yet.
       </ConfirmDialog>
       <ConfirmDialog
         open={confirm?.kind === "group"}

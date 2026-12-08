@@ -15,6 +15,8 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = "Cancel",
   tone = "danger",
+  extraLabel,
+  onExtra,
   onConfirm,
   onCancel,
 }: {
@@ -24,6 +26,9 @@ export function ConfirmDialog({
   confirmLabel: string;
   cancelLabel?: string;
   tone?: "danger" | "neutral";
+  /** An optional third choice, shown apart on the left (e.g. "Discard changes" beside "Save and leave"). */
+  extraLabel?: string;
+  onExtra?: () => void;
   onConfirm: () => void | string | null | Promise<void | string | null>;
   onCancel: () => void;
 }) {
@@ -76,6 +81,16 @@ export function ConfirmDialog({
           </p>
         )}
         <div className="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          {extraLabel && onExtra && (
+            <button
+              type="button"
+              onClick={onExtra}
+              disabled={busy}
+              className="h-11 rounded-full px-5 text-[15px] font-semibold text-danger hover:bg-danger-soft disabled:opacity-60 sm:mr-auto"
+            >
+              {extraLabel}
+            </button>
+          )}
           <button
             type="button"
             onClick={onCancel}
