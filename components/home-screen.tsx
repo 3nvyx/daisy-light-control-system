@@ -1,8 +1,8 @@
 "use client";
 
-import { Moon, Search, Star, Sun } from "lucide-react";
+import { Check, Moon, Search, SlidersHorizontal, Star, Sun } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { activateScene, deactivateScene, toggleFavorite } from "@/app/(client)/actions";
 import { useBridge } from "@/components/bridge-provider";
 import { BridgeErrorCard } from "@/components/bridge-status";
@@ -23,6 +23,61 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // The name is 19 px bold (large text, 3:1); the light count sits in the darkest band (4.5:1).
 const SCRIM = "bg-[linear-gradient(to_top,rgba(0,0,0,0.72)_0%,rgba(0,0,0,0.6)_24%,rgba(0,0,0,0.42)_46%,rgba(0,0,0,0)_72%)]";
 
+type Show = "all" | "favourites";
+type Sort = "favourites" | "name";
+
+const SHOW_OPTIONS: { value: Show; label: string }[] = [
+  { value: "all", label: "All scenes" },
+  { value: "favourites", label: "Favourites" },
+];
+const SORT_OPTIONS: { value: Sort; label: string }[] = [
+  { value: "favourites", label: "Favourites first" },
+  { value: "name", label: "Name" },
+];
+
+/** Filter button left of search: a small menu to show only favourites and change the sort. */
+function FilterMenu({ show, sort, onShow, onSort }: { show: Show; sort: Sort; onShow: (v: Show) => void; onSort: (v: Sort) => void }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    // Close when clicking anywhere outside the menu.
+    const close = (e: PointerEvent) => {
+      if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false;
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
+  const changed = show !== "all" || sort !== "favourites";
+  const group = <T extends string>(legend: string, name: string, options: { value: T; label: string }[], value: T, onChange: (v: T) => void) => (
+    <fieldset>
+      <legend className="px-2 pb-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">{legend}</legend>
+      {options.map((o) => (
+        <label key={o.value} className="flex h-11 cursor-pointer items-center justify-between gap-3 rounded-xl px-2 text-[15px] hover:bg-white/[0.06]">
+          {o.label}
+          <input type="radio" name={name} checked={value === o.value} onChange={() => onChange(o.value)} className="peer sr-only" />
+          <Check aria-hidden className="size-4 opacity-0 peer-checked:opacity-100" />
+        </label>
+      ))}
+    </fieldset>
+  );
+  return (
+    <details ref={ref} className="relative shrink-0">
+      <summary
+        aria-label={changed ? "Filter scenes, filter on" : "Filter scenes"}
+        className={cn(
+          "flex size-11 cursor-pointer list-none items-center justify-center rounded-full ring-1 transition-colors [&::-webkit-details-marker]:hidden",
+          changed ? "bg-white text-black ring-white" : "bg-card text-foreground ring-white/[0.08] hover:bg-card-raised",
+        )}
+      >
+        <SlidersHorizontal className="size-[18px]" />
+      </summary>
+      <div className="absolute left-0 top-full z-40 mt-2 flex w-60 flex-col gap-2 rounded-[20px] bg-popover p-2 shadow-[0_12px_40px_rgba(0,0,0,0.6)] ring-1 ring-white/10 md:left-auto md:right-0">
+        {group("Show", "scene-show", SHOW_OPTIONS, show, onShow)}
+        {group("Sort", "scene-sort", SORT_OPTIONS, sort, onSort)}
+      </div>
+    </details>
+  );
+}
+
 /** P2 Home: scene tiles (tap for details, switch for on and off) with All On / All Off and search. Favourites sort first. */
 export function HomeScreen({ bridge, scenes }: Props) {
   const { error, current, run } = useBridge();
@@ -31,6 +86,8 @@ export function HomeScreen({ bridge, scenes }: Props) {
   const [busy, setBusy] = useState<number | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [flash, setFlash] = useState<number | null>(null);
+  const [show, setShow] = useState<Show>("all");
+  const [sort, setSort] = useState<Sort>("favourites");
   const now = useNow(!!current.fade, 500);
   const fade = fadeIsRunning(current.fade, now) ? current.fade : null;
   const activeAt = useClientValue(
@@ -42,8 +99,12 @@ export function HomeScreen({ bridge, scenes }: Props) {
   const allOff = scenes.find((s) => s.isDefault && s.name === "All Off");
   const q = query.trim().toLowerCase();
   const list = scenes
-    .filter((s) => !s.isDefault && (!q || s.name.toLowerCase().includes(q) || s.description?.toLowerCase().includes(q)))
-    .sort((a, b) => Number(favorites.get(b.sceneId)) - Number(favorites.get(a.sceneId)) || a.name.localeCompare(b.name));
+    .filter((s) => !s.isDefault && (show === "all" || favorites.get(s.sceneId)))
+    .filter((s) => !q || s.name.toLowerCase().includes(q) || s.description?.toLowerCase().includes(q))
+    .sort(
+      (a, b) =>
+        (sort === "favourites" ? Number(favorites.get(b.sceneId)) - Number(favorites.get(a.sceneId)) : 0) || a.name.localeCompare(b.name),
+    );
 
   /** Turns a scene on (with its saved fade) or off. All On / All Off only ever turn on. */
   async function setSceneOn(scene: SceneCard, on: boolean) {
@@ -114,17 +175,20 @@ export function HomeScreen({ bridge, scenes }: Props) {
               {allButton(allOff, "All Off", Moon)}
             </div>
           )}
-          <label className="relative w-full md:w-60">
-            <span className="sr-only">Search scenes</span>
-            <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search scenes"
-              className="h-11 w-full rounded-full bg-card pl-11 pr-4 text-[15px] ring-1 ring-white/[0.08] placeholder:text-muted-foreground"
-            />
-          </label>
+          <div className="flex w-full gap-2 md:w-auto">
+            <FilterMenu show={show} sort={sort} onShow={setShow} onSort={setSort} />
+            <label className="relative min-w-0 flex-1 md:w-60 md:flex-none">
+              <span className="sr-only">Search scenes</span>
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search scenes"
+                className="h-11 w-full rounded-full bg-card pl-11 pr-4 text-[15px] ring-1 ring-white/[0.08] placeholder:text-muted-foreground"
+              />
+            </label>
+          </div>
         </div>
 
         <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
@@ -192,7 +256,11 @@ export function HomeScreen({ bridge, scenes }: Props) {
           })}
           {list.length === 0 && (
             <li className="col-span-full rounded-[24px] border border-dashed border-white/15 p-8 text-center text-[14px] text-muted-foreground">
-              {q ? `No scenes match “${query}”.` : "Your designer hasn't assigned any scenes yet."}
+              {q
+                ? `No scenes match “${query}”.`
+                : show === "favourites"
+                  ? "No favourite scenes yet. Tap a star to add one."
+                  : "Your designer hasn't assigned any scenes yet."}
             </li>
           )}
         </ul>

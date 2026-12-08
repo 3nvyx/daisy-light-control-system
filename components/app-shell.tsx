@@ -39,7 +39,23 @@ function AccountDetails({ account }: { account: Account }) {
 /** Hamburger left of the logo: opens a left drawer with the account and Sign out. Native <dialog> gives focus trapping and Esc. */
 function MenuDrawer({ account }: { account: Account }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const close = () => ref.current?.close();
+  // Slide out with the same timing as the slide in, then actually close. Reduced motion closes at once.
+  const close = () => {
+    const d = ref.current;
+    if (!d?.open || d.dataset.closing) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return d.close();
+    d.dataset.closing = "";
+    const finish = () => {
+      d.removeEventListener("animationend", onEnd);
+      clearTimeout(fallback);
+      delete d.dataset.closing;
+      d.close();
+    };
+    const onEnd = (e: AnimationEvent) => e.target === d && finish();
+    d.addEventListener("animationend", onEnd);
+    // In case animationend never fires (tab in the background, animation skipped), close anyway.
+    const fallback = setTimeout(finish, 300);
+  };
   return (
     <>
       <button
@@ -56,7 +72,12 @@ function MenuDrawer({ account }: { account: Account }) {
         aria-label="Menu"
         // A click on the backdrop lands on the dialog itself; clicks inside land on its children.
         onClick={(e) => e.target === e.currentTarget && close()}
-        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,85vw)] bg-sidebar p-0 text-foreground backdrop:bg-black/60 open:animate-[drawer-in_200ms_ease-out] motion-reduce:open:animate-none"
+        // Esc: run the same slide out instead of the browser's instant close.
+        onCancel={(e) => {
+          e.preventDefault();
+          close();
+        }}
+        className="drawer fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,85vw)] bg-sidebar p-0 text-foreground backdrop:bg-black/60"
       >
         <div className="flex h-full flex-col border-r border-sidebar-border px-4 py-4">
           <div className="flex items-center gap-2">
