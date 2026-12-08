@@ -1,7 +1,7 @@
 import { LayoutGrid, Users } from "lucide-react";
 import { AppShell, type ShellLink } from "@/components/app-shell";
 import { DesignerBridgeProvider } from "@/components/designer/bridge-target";
-import { listDesignerBridges } from "@/lib/designer/data";
+import { listDesignerBridges, selectedBridgeAddress } from "@/lib/designer/data";
 import { getSessionAccount } from "@/lib/session";
 
 const LINKS: ShellLink[] = [
@@ -10,14 +10,14 @@ const LINKS: ShellLink[] = [
 ];
 
 // Each page still calls requireDesigner() itself (layouts don't re-run on every navigation).
-// The layout reads the session for the account menu, and the client bridges the editor's "Preview on lights" can drive.
+// The layout reads the session for the account menu, the client bridges, and the one the designer chose.
 export default async function DesignerLayout({ children }: LayoutProps<"/designer">) {
   const account = await getSessionAccount();
   const designer = account?.role === "designer" ? account : null;
   const [firstName = "", ...rest] = designer?.name.trim().split(/\s+/) ?? [];
-  const bridges = designer ? await listDesignerBridges() : [];
+  const [bridges, selected] = designer ? await Promise.all([listDesignerBridges(), selectedBridgeAddress()]) : [[], null];
   return (
-    <DesignerBridgeProvider bridges={bridges}>
+    <DesignerBridgeProvider bridges={bridges} selected={selected}>
       <AppShell
         homeHref="/designer"
         links={LINKS}

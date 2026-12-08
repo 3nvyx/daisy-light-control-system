@@ -12,15 +12,14 @@ INSERT INTO designer (GoogleID, Email, FirstName, LastName)
 VALUES ('pending:envn001@gmail.com', 'envn001@gmail.com', 'Eric', 'Nguyen');
 
 INSERT INTO client (GoogleID, Email, FirstName, LastName) VALUES
-  ('pending:envn001@gmail.com',              'envn001@gmail.com',              'Eric',         'Nguyen'),
   ('pending:lnguyen1509@student.cccd.edu',   'lnguyen1509@student.cccd.edu',   'Eric',         'Nguyen'),
   ('pending:ychen98@student.cccd.edu',       'ychen98@student.cccd.edu',       'Yunting',      'Chen'),
   ('pending:jbryden1@student.cccd.edu',      'jbryden1@student.cccd.edu',      'Jackson',      'Bryden'),
   ('pending:lnguyen1573@student.cccd.edu',   'lnguyen1573@student.cccd.edu',   'Le Quynh Anh', 'Nguyen');
 
 -- One bridge per client, all pointing at the shared demo bridge.
-INSERT INTO hue_bridge (ClientID, BridgeAddress, ConnectionStatus, LastSyncDate)
-SELECT ClientID, 'daisy-demo-01', 'Connected', now() FROM client;
+INSERT INTO hue_bridge (ClientID, BridgeAddress, BridgeName, ConnectionStatus, LastSyncDate)
+SELECT ClientID, 'daisy-demo-01', 'Demo Hue Bridge', 'Connected', now() FROM client;
 
 -- 5 loads per bridge; HueDeviceID matches the light IDs in docs/demo/bridge-api.md.
 INSERT INTO load (BridgeID, HueDeviceID, LoadName)

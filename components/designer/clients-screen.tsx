@@ -257,7 +257,7 @@ export function ClientsScreen({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Name or email"
-            className="h-11 w-full rounded-full bg-card pl-11 pr-4 text-[15px] ring-1 ring-white/[0.08] placeholder:text-muted-foreground"
+            className="h-11 w-full rounded-full bg-card pl-11 pr-4 text-[15px] ring-1 ring-white/[0.08] transition-shadow placeholder:text-muted-foreground focus-visible:outline-none focus:ring-white/25"
           />
         </label>
 

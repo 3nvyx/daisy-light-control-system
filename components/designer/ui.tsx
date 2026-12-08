@@ -45,13 +45,13 @@ export function SwatchDots({ swatch, ring = "ring-card", className }: { swatch: 
   );
 }
 
-/** Round initials badge for a client (soft amber, so it reads apart from the designer's own solid amber avatar). */
+/** Round initials badge for a client. Neutral grey for now. */
 export function ClientAvatar({ first, last, className }: { first: string; last: string; className?: string }) {
   return (
     <span
       aria-hidden
       className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-soft text-[13px] font-bold text-amber-foreground",
+        "flex size-10 shrink-0 items-center justify-center rounded-full bg-white/[0.1] text-[13px] font-bold text-foreground",
         className,
       )}
     >

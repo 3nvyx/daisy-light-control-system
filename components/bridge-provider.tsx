@@ -12,7 +12,10 @@ import { currentSceneStore, type CurrentScene, type CurrentSceneStore } from "@/
 // The MQTT relay reaches a bridge by its ID, which comes from the client's HUE_BRIDGE.BridgeAddress.
 // NEXT_PUBLIC_LOCAL_BRIDGE_URL (a bridge on this computer, e.g. the ESP32 over USB) wins over the relay
 // when set: it is the one bridge plugged in here, so every screen uses it whatever bridge it asks for.
-const controllers = new Map<string, BridgeController>();
+// A controller nothing has subscribed to for IDLE_MS is closed, so switching bridges doesn't leave connections open.
+const IDLE_MS = 10_000;
+type Entry = { controller: BridgeController; users: number; idle: ReturnType<typeof setTimeout> | null };
+const controllers = new Map<string, Entry>();
 
 /** Which bridge a screen really talks to: "local", "mqtt:<id>", or "none" (no bridge, simulated lights). */
 export function bridgeKey(bridgeId: string | null): string {
@@ -20,14 +23,40 @@ export function bridgeKey(bridgeId: string | null): string {
   return bridgeId && mqttConfigFromEnv() ? `mqtt:${bridgeId}` : "none";
 }
 
-function controllerFor(key: string, bridgeId: string | null): BridgeController {
-  let c = controllers.get(key);
-  if (!c) {
+function closeWhenIdle(key: string, entry: Entry) {
+  if (entry.idle) clearTimeout(entry.idle);
+  entry.idle = setTimeout(() => {
+    if (entry.users > 0 || controllers.get(key) !== entry) return;
+    entry.controller.close();
+    controllers.delete(key);
+  }, IDLE_MS);
+}
+
+function entryFor(key: string, bridgeId: string | null): Entry {
+  let entry = controllers.get(key);
+  if (!entry) {
     const mqtt = mqttConfigFromEnv();
     const config = key === "local" ? localBridgeConfigFromEnv() : key === "none" || !mqtt || !bridgeId ? null : { ...mqtt, bridgeId };
-    controllers.set(key, (c = new BridgeController(config)));
+    entry = { controller: new BridgeController(config), users: 0, idle: null };
+    controllers.set(key, entry);
+    // Read but never subscribed to (e.g. a first render that switched bridge at once): close it too.
+    closeWhenIdle(key, entry);
   }
-  return c;
+  return entry;
+}
+
+/** Subscribes to a bridge's controller, keeping it open while anything is subscribed. */
+function subscribeTo(key: string, bridgeId: string | null, cb: () => void) {
+  const entry = entryFor(key, bridgeId);
+  entry.users += 1;
+  if (entry.idle) clearTimeout(entry.idle);
+  entry.idle = null;
+  const unsubscribe = entry.controller.subscribe(cb);
+  return () => {
+    unsubscribe();
+    entry.users -= 1;
+    if (entry.users <= 0) closeWhenIdle(key, entry);
+  };
 }
 
 const SERVER_STATE: ControllerState = {
@@ -97,9 +126,9 @@ const BridgeContext = createContext<BridgeContextValue | null>(null);
 export function BridgeProvider({ bridgeId = null, children }: { bridgeId?: string | null; children: React.ReactNode }) {
   const key = bridgeKey(bridgeId);
   // Created lazily so the server render never opens a connection.
-  const controller = useCallback(() => controllerFor(key, bridgeId), [key, bridgeId]);
+  const controller = useCallback(() => entryFor(key, bridgeId).controller, [key, bridgeId]);
   const store = useMemo(() => currentSceneStore(key), [key]);
-  const subscribe = useCallback((cb: () => void) => controller().subscribe(cb), [controller]);
+  const subscribe = useCallback((cb: () => void) => subscribeTo(key, bridgeId, cb), [key, bridgeId]);
   const getState = useCallback(() => controller().getState(), [controller]);
   const state = useSyncExternalStore(subscribe, getState, () => SERVER_STATE);
   const current = useSyncExternalStore(store.subscribe, store.get, store.getServer);

@@ -4,8 +4,9 @@ import type { DraftGroup, DraftLoad, SceneClientRef, SceneDraft } from "@/lib/de
 import { db } from "./client";
 
 // The designer's side of the database. Every client's bridge has the same lights (HueDeviceID), so
-// writes fan a scene's per-light settings out to every bridge's LOAD row with that HueDeviceID, and
-// reads take one row per HueDeviceID (the lowest BridgeID), which is the same on every bridge.
+// writes fan a scene's per-light settings out to every bridge's LOAD row with that HueDeviceID.
+// Reads take one row per HueDeviceID from the bridge the designer chose (its BridgeAddress; several
+// clients' HUE_BRIDGE rows can share one), or from the lowest BridgeID when none is given.
 
 export type SceneMeta = {
   sceneId: number;
@@ -44,16 +45,20 @@ const iso = (v: unknown) => new Date(v as string).toISOString();
 // Defaults first (All On, then All Off), then by name.
 const SCENE_ORDER = `s.IsDefault DESC, s.SceneName <> 'All On', lower(s.SceneName), s.SceneID`;
 
+/** LOAD rows on the bridge at `address`, or every bridge when it's null. Use with an `l` alias for LOAD. */
+const onBridge = (address: string | null) =>
+  db()`(${address}::text IS NULL OR l.BridgeID IN (SELECT BridgeID FROM hue_bridge WHERE BridgeAddress = ${address}))`;
+
 export async function findDesignerId(email: string): Promise<number | null> {
   const rows = await db()`SELECT DesignerID AS "id" FROM designer WHERE Email = ${email.trim().toLowerCase()}`;
   return (rows[0]?.id as number | undefined) ?? null;
 }
 
-/** One light per HueDeviceID, named from the lowest BridgeID's LOAD row. */
-export async function listLightRows(): Promise<{ hueDeviceId: string; name: string }[]> {
+/** One light per HueDeviceID on the bridge at `address` (every bridge when null), named from its LOAD row. */
+export async function listLightRows(address: string | null = null): Promise<{ hueDeviceId: string; name: string }[]> {
   const rows = await db()`
-    SELECT DISTINCT ON (HueDeviceID) HueDeviceID AS "hueDeviceId", LoadName AS "name"
-    FROM load ORDER BY HueDeviceID, BridgeID`;
+    SELECT DISTINCT ON (l.HueDeviceID) l.HueDeviceID AS "hueDeviceId", l.LoadName AS "name"
+    FROM load l WHERE ${onBridge(address)} ORDER BY l.HueDeviceID, l.BridgeID`;
   return rows as { hueDeviceId: string; name: string }[];
 }
 
@@ -75,8 +80,8 @@ export async function listSceneMeta(designerId: number, sceneId?: number): Promi
   return rows.map((r) => ({ ...r, lastModified: iso(r.lastModified) })) as SceneMeta[];
 }
 
-/** SCENE_LOAD rows of the designer's scenes, one per scene and HueDeviceID, with group values. */
-export async function listSceneLoadRows(designerId: number): Promise<DesignerSceneLoadRow[]> {
+/** SCENE_LOAD rows of the designer's scenes on one bridge, one per scene and HueDeviceID, with group values. */
+export async function listSceneLoadRows(designerId: number, address: string | null = null): Promise<DesignerSceneLoadRow[]> {
   const rows = await db()`
     SELECT DISTINCT ON (sl.SceneID, l.HueDeviceID)
            sl.SceneID AS "sceneId", l.HueDeviceID AS "hueDeviceId", sl.IsOn AS "isOn",
@@ -87,13 +92,16 @@ export async function listSceneLoadRows(designerId: number): Promise<DesignerSce
     JOIN load l ON l.LoadID = sl.LoadID
     LEFT JOIN light_group_load lgl ON lgl.SceneID = sl.SceneID AND lgl.LoadID = sl.LoadID
     LEFT JOIN light_group g ON g.GroupID = lgl.GroupID AND g.SceneID = lgl.SceneID
-    WHERE s.DesignerID = ${designerId}
+    WHERE s.DesignerID = ${designerId} AND ${onBridge(address)}
     ORDER BY sl.SceneID, l.HueDeviceID, l.BridgeID`;
   return rows as DesignerSceneLoadRow[];
 }
 
-/** A scene's groups and lights as the editor sees them. Group keys are "g<GroupID>". */
-export async function getSceneContent(sceneId: number): Promise<{ groups: DraftGroup[]; loads: DraftLoad[] }> {
+/** A scene's groups and its lights on one bridge, as the editor sees them. Group keys are "g<GroupID>". */
+export async function getSceneContent(
+  sceneId: number,
+  address: string | null = null,
+): Promise<{ groups: DraftGroup[]; loads: DraftLoad[] }> {
   const sql = db();
   const [groups, loads] = await Promise.all([
     sql`
@@ -106,7 +114,7 @@ export async function getSceneContent(sceneId: number): Promise<{ groups: DraftG
       FROM scene_load sl
       JOIN load l ON l.LoadID = sl.LoadID
       LEFT JOIN light_group_load lgl ON lgl.SceneID = sl.SceneID AND lgl.LoadID = sl.LoadID
-      WHERE sl.SceneID = ${sceneId}
+      WHERE sl.SceneID = ${sceneId} AND ${onBridge(address)}
       ORDER BY l.HueDeviceID, l.BridgeID`,
   ]);
   return { groups: groups as DraftGroup[], loads: loads as DraftLoad[] };
@@ -122,13 +130,21 @@ export async function listClientRows(): Promise<ClientRow[]> {
   return rows.map((r) => ({ ...r, createdDate: iso(r.createdDate) })) as ClientRow[];
 }
 
+export type BridgeRow = { address: string; name: string | null; clientName: string };
+
 /** Every client's bridge, by BridgeAddress then client name. */
-export async function listBridgeRows(): Promise<{ address: string; clientName: string }[]> {
+export async function listBridgeRows(): Promise<BridgeRow[]> {
   const rows = await db()`
-    SELECT b.BridgeAddress AS "address", c.FirstName || ' ' || c.LastName AS "clientName"
+    SELECT b.BridgeAddress AS "address", b.BridgeName AS "name", c.FirstName || ' ' || c.LastName AS "clientName"
     FROM hue_bridge b JOIN client c ON c.ClientID = b.ClientID
     ORDER BY b.BridgeAddress, c.FirstName, c.LastName, c.ClientID`;
-  return rows as { address: string; clientName: string }[];
+  return rows as BridgeRow[];
+}
+
+/** Names every HUE_BRIDGE row at `address`. Returns how many rows changed (0: no such bridge). */
+export async function renameBridgeRows(address: string, name: string): Promise<number> {
+  const rows = await db()`UPDATE hue_bridge SET BridgeName = ${name} WHERE BridgeAddress = ${address} RETURNING BridgeID`;
+  return rows.length;
 }
 
 /** Assignments of the designer's scenes, in scene-list order. */
@@ -223,16 +239,27 @@ export async function insertScene(designerId: number, draft: SceneDraft): Promis
  * keeping `previous` in PreviousVersion. Every statement is guarded, so a scene locked meanwhile is left
  * untouched. Returns false if the guard failed.
  */
-export async function updateScene(designerId: number, sceneId: number, draft: SceneDraft, previous: SceneDraft): Promise<boolean> {
+export async function updateScene(
+  designerId: number,
+  sceneId: number,
+  draft: SceneDraft,
+  previous: SceneDraft,
+  /** The LastModifiedDate the editor loaded (ISO, ms). When given, the save only happens if it's unchanged. */
+  expectedLastModified?: string,
+): Promise<boolean> {
   const sql = db();
-  const scene = sql`
-    SELECT SceneID FROM scene
-    WHERE SceneID = ${sceneId} AND DesignerID = ${designerId} AND NOT IsLocked AND NOT IsDefault`;
+  const editable = sql`SceneID = ${sceneId} AND DesignerID = ${designerId} AND NOT IsLocked AND NOT IsDefault`;
+  const unchanged = expectedLastModified
+    ? sql`AND date_trunc('milliseconds', LastModifiedDate) = ${expectedLastModified}::timestamptz`
+    : sql``;
+  // now() is fixed for the whole transaction, so the later statements match only a scene this UPDATE just
+  // stamped. A concurrent save that lost the race updates nothing and so writes nothing.
+  const scene = sql`SELECT SceneID FROM scene WHERE ${editable} AND LastModifiedDate = GREATEST(now(), CreatedDate)`;
   const [updated] = await sql.transaction([
     sql`
       UPDATE scene SET SceneName = ${draft.name}, Description = ${draft.description || null},
              LastModifiedDate = GREATEST(now(), CreatedDate), PreviousVersion = ${JSON.stringify(previous)}::jsonb
-      WHERE SceneID IN (${scene})
+      WHERE ${editable} ${unchanged}
       RETURNING SceneID`,
     // Deleting SCENE_LOAD and LIGHT_GROUP rows cascades to LIGHT_GROUP_LOAD.
     sql`DELETE FROM scene_load WHERE SceneID IN (${scene})`,

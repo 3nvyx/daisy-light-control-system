@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -28,6 +28,7 @@ export function ConfirmDialog({
   onCancel: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,7 +57,7 @@ export function ConfirmDialog({
   return (
     <dialog
       ref={ref}
-      aria-labelledby="confirm-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) onCancel();
@@ -65,7 +66,7 @@ export function ConfirmDialog({
       className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-[28px] bg-popover p-0 text-foreground shadow-[0_24px_80px_rgba(0,0,0,0.7)] ring-1 ring-white/10 backdrop:bg-black/60"
     >
       <div className="flex flex-col gap-4 p-6">
-        <h2 id="confirm-title" className="text-[20px] font-bold tracking-[-0.01em]">
+        <h2 id={titleId} className="text-[20px] font-bold tracking-[-0.01em]">
           {title}
         </h2>
         {children && <div className="text-[15px] leading-relaxed text-muted-foreground">{children}</div>}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Plus, Sun, Trash2 } from "lucide-react";
+import { Check, Palette, Plus, Sun, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { LIMITS, type DesignerLight, type DraftGroup, type DraftLoad } from "@/lib/designer/types";
 import { cn } from "@/lib/utils";
@@ -113,9 +113,17 @@ function GroupCard({
           aria-controls={`${id}-picker`}
           aria-label={`${label} group colour, ${group.color}`}
           onClick={() => setPicking((p) => !p)}
-          className="size-12 shrink-0 rounded-2xl ring-1 ring-white/15 transition-transform active:scale-95 motion-reduce:transition-none"
+          className={cn(
+            "relative size-12 shrink-0 rounded-2xl ring-1 ring-white/15 transition-transform active:scale-95 motion-reduce:transition-none",
+            picking && "ring-2 ring-white",
+          )}
           style={{ backgroundColor: group.color }}
-        />
+        >
+          {/* A visible cue that the swatch opens the colour picker (it isn't obvious on touch, where there's no hover). */}
+          <span aria-hidden className="absolute -bottom-1 -right-1 flex size-6 items-center justify-center rounded-full bg-black/75 ring-1 ring-white/25">
+            <Palette className="size-3.5 text-white" />
+          </span>
+        </button>
         <div className="min-w-0 flex-1">
           <label htmlFor={`${id}-name`} className="sr-only">
             Group name

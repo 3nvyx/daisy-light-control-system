@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { setSceneClients } from "@/app/designer/actions";
 import { BTN_PRIMARY, BTN_SECONDARY, CHECK_ROW, CheckBox, ClientAvatar, ErrorAlert } from "@/components/designer/ui";
 import type { DesignerSceneSummary } from "@/lib/designer/types";
@@ -24,6 +24,7 @@ export function AssignDialog({
   onSaved: (scene: DesignerSceneSummary) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   // The parent keys this component by scene, so these start fresh for each scene.
   const [initial] = useState(() => new Set(scene?.clients.map((c) => c.clientId)));
   const [checked, setChecked] = useState(() => new Set(initial));
@@ -65,7 +66,7 @@ export function AssignDialog({
   return (
     <dialog
       ref={ref}
-      aria-labelledby="assign-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         if (!busy) onClose();
@@ -76,7 +77,7 @@ export function AssignDialog({
       {scene && (
         <div className="flex max-h-[inherit] flex-col">
           <div className="px-6 pb-3 pt-6">
-            <h2 id="assign-title" className="text-[20px] font-bold tracking-[-0.01em] [overflow-wrap:anywhere]">
+            <h2 id={titleId} className="text-[20px] font-bold tracking-[-0.01em] [overflow-wrap:anywhere]">
               Assign “{scene.name}”
             </h2>
             {scene.isDefault && (

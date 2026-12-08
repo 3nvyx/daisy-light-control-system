@@ -10,6 +10,7 @@ import { BridgePicker } from "@/components/designer/bridge-target";
 import { ConfirmDialog } from "@/components/designer/confirm-dialog";
 import { blinkSteps, draftLightOp, draftOps, restoreOp } from "@/lib/designer/preview";
 import type { DesignerLight, DraftGroup, DraftLoad, SceneDraft, SceneForEditor } from "@/lib/designer/types";
+import { cn } from "@/lib/utils";
 import { Switch, pillButton } from "./controls";
 import { hasErrors, newGroup, newLoad, sameDraft, toDraft, validateDraft } from "./draft";
 import { GroupsPanel } from "./groups-panel";
@@ -48,12 +49,15 @@ export function SceneEditor({
   otherSceneNames: string[];
 }) {
   const router = useRouter();
+  // bridgeId: the bridge chosen on the Scenes page, or null (then Preview is off and can't be turned on).
   const { sendOps, snapshot, bridgeId } = useBridge();
   const sceneId = scene?.sceneId ?? null;
 
   const [baseline, setBaseline] = useState(initialDraft);
   const [draft, setDraft] = useState(initialDraft);
   const [locked, setLocked] = useState(scene?.isLocked ?? false);
+  // The saved version this editor is based on; a save is refused if someone saved a newer one.
+  const [version, setVersion] = useState(scene?.lastModified);
   const [selectedId, setSelectedId] = useState<string | null>(() => initialDraft.loads[0]?.hueDeviceId ?? lights[0]?.hueDeviceId ?? null);
   const [preview, setPreview] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -63,6 +67,18 @@ export function SceneEditor({
   const [status, setStatus] = useState("");
   const [confirm, setConfirm] = useState<Confirm>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+
+  // The sticky light panel sits below the sticky header, whose height changes as it wraps: publish it as a CSS variable.
+  useEffect(() => {
+    const header = headerRef.current;
+    const main = mainRef.current;
+    if (!header || !main) return;
+    const ro = new ResizeObserver(() => main.style.setProperty("--editor-header-h", `${header.offsetHeight}px`));
+    ro.observe(header);
+    return () => ro.disconnect();
+  }, []);
 
   const dirty = !sameDraft(draft, baseline);
   const errors = validateDraft(draft, otherSceneNames);
@@ -79,7 +95,7 @@ export function SceneEditor({
 
   // Preview on lights: the whole draft, debounced, no fade.
   useEffect(() => {
-    if (!preview) return;
+    if (!preview || !bridgeId) return;
     const t = setTimeout(async () => {
       const ok = await bridgeRef.current.sendOps(draftOps(draft, lights));
       setPreviewError(ok ? null : "The preview didn't reach the lights. It tries again on your next change.");
@@ -149,13 +165,14 @@ export function SceneEditor({
         setStatus("Scene created");
         router.replace(`/designer/scenes/${r.value.sceneId}`);
       } else {
-        const r = await saveScene(sceneId, payload);
+        const r = await saveScene(sceneId, payload, version);
         if (!r.ok) return setError(r.error);
         // Saving re-creates groups, so their keys change: the saved scene is the new draft.
         const saved = toDraft(r.value);
         setBaseline(saved);
         setDraft(saved);
         setLocked(r.value.isLocked);
+        setVersion(r.value.lastModified);
         setStatus("Changes saved");
       }
     } catch {
@@ -215,9 +232,17 @@ export function SceneEditor({
   const message = error ?? previewError;
 
   return (
-    <main className="mx-auto flex w-full max-w-[1400px] flex-col gap-4">
-      <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
+    <main ref={mainRef} className="mx-auto flex w-full max-w-[1400px] flex-col gap-4">
+      {/* From tablet width up the header sticks under the app bar, so Save, Revert and Preview stay in reach while scrolling. */}
+      <header
+        ref={headerRef}
+        className={cn(
+          "flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-x-4",
+          "md:sticky md:top-(--shell-h,0px) md:z-20 md:-mx-6 md:bg-background/85 md:px-6 md:py-3 md:backdrop-blur-xl lg:-mx-10 lg:px-10",
+          "md:transition-[top] md:duration-300 md:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+        )}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2 md:min-w-[12rem]">
           <Link
             href="/designer"
             aria-label="Back to scenes"
@@ -232,14 +257,14 @@ export function SceneEditor({
             <ChevronLeft className="size-6" />
           </Link>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="min-w-0 truncate text-[24px] font-bold tracking-[-0.01em] sm:text-[28px]">{title}</h1>
+            <h1 className="min-w-0 text-[24px] font-bold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere] sm:text-[28px]">{title}</h1>
             {dirty && (
               <span className="shrink-0 rounded-full bg-amber-soft px-2.5 py-1 text-[12px] font-semibold text-amber-foreground">Unsaved changes</span>
             )}
           </div>
         </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center md:ml-auto">
           <div className="flex items-center justify-between gap-3 sm:mr-1 sm:justify-start">
             <div className="flex min-w-0 flex-col">
               <span id="preview-label" className="text-[15px] font-semibold">
@@ -248,7 +273,8 @@ export function SceneEditor({
               <BridgePicker />
             </div>
             <Switch
-              checked={preview}
+              checked={preview && !!bridgeId}
+              disabled={!bridgeId}
               onChange={(on) => {
                 setPreview(on);
                 if (!on) setPreviewError(null);
@@ -311,8 +337,15 @@ export function SceneEditor({
         </p>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2 md:items-start lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)_minmax(0,1fr)]">
-        <div className="min-w-0 md:col-start-1 md:row-start-1">
+      {/*
+        Phone: one column (lights, selected light, groups, details).
+        Tablet portrait: lights, groups and details on the left; the selected light sticks on the right.
+        Tablet landscape and up: lights | groups and details | selected light (sticky).
+        The selected light's panel never runs past the screen: if it's taller, it scrolls on its own.
+      */}
+      <div className="grid gap-4 md:grid-cols-2 md:grid-rows-[auto_1fr] md:items-start lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)_minmax(0,1fr)] lg:grid-rows-1">
+        {/* Focused controls in these columns scroll into view below the sticky header, not under it. */}
+        <div className="min-w-0 md:col-start-1 md:row-start-1 md:**:scroll-mt-[calc(var(--shell-h,0px)+var(--editor-header-h,0px)+16px)]">
           <LightList
             lights={lights}
             loads={draft.loads}
@@ -328,7 +361,14 @@ export function SceneEditor({
           />
         </div>
 
-        <div ref={panelRef} className="min-w-0 scroll-mt-4 md:col-start-2 md:row-start-1 lg:sticky lg:top-4 lg:col-start-3">
+        <div
+          ref={panelRef}
+          className={cn(
+            "min-w-0 scroll-mt-4 md:col-start-2 md:row-span-2 md:row-start-1 lg:col-start-3 lg:row-span-1",
+            "md:sticky md:top-[calc(var(--shell-h,0px)+var(--editor-header-h,0px)+16px)] md:max-h-[calc(100dvh-var(--shell-h,0px)-var(--editor-header-h,0px)-32px)]",
+            "md:overflow-y-auto md:overscroll-contain md:rounded-[24px] md:transition-[top,max-height] md:duration-300 md:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+          )}
+        >
           <LightPanel
             key={selectedId ?? "none"}
             light={selectedLight}
@@ -336,6 +376,7 @@ export function SceneEditor({
             groups={draft.groups}
             readOnly={readOnly}
             blinking={blinking !== null}
+            canBlink={!!bridgeId}
             onChange={(patch) => selectedId && updateLoad(selectedId, patch)}
             onAdd={() => selectedId && addLoad(selectedId)}
             onRemove={() => selectedId && removeLoad(selectedId)}
@@ -343,7 +384,7 @@ export function SceneEditor({
           />
         </div>
 
-        <div className="flex min-w-0 flex-col gap-4 md:col-span-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">
+        <div className="flex min-w-0 flex-col gap-4 md:col-start-1 md:row-start-2 lg:col-start-2 lg:row-start-1 md:**:scroll-mt-[calc(var(--shell-h,0px)+var(--editor-header-h,0px)+16px)]">
           <GroupsPanel
             groups={draft.groups}
             loads={draft.loads}

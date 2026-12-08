@@ -66,6 +66,8 @@ export type DesignerSceneSummary = {
   groupCount: number;
   /** CSS gradient preview, from lib/scene.ts sceneSwatch. */
   swatch: string;
+  /** Layered CSS background for the tile's banner, from lib/scene.ts sceneBanner. */
+  banner: string;
   clients: SceneClientRef[];
   lastModified: string;
 };
@@ -96,8 +98,13 @@ export type DesignerClient = {
   scenes: ClientAssignment[];
 };
 
-/** A Hue bridge the designer can preview on, and the clients who own a bridge at that address. */
-export type DesignerBridge = { address: string; clients: string[] };
+/** A Hue bridge the designer can work on, and the clients who own a bridge at that address. */
+export type DesignerBridge = {
+  address: string;
+  /** HUE_BRIDGE.BridgeName, or the address when it has none. */
+  name: string;
+  clients: string[];
+};
 
 export type ActionResult<T = null> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -110,8 +117,11 @@ export type ActionResult<T = null> = { ok: true; value: T } | { ok: false; error
  */
 export type DesignerActions = {
   createScene(draft: SceneDraft): Promise<ActionResult<{ sceneId: number }>>;
-  /** Overwrites the scene. Keeps the version it replaced in SCENE.PreviousVersion. */
-  saveScene(sceneId: number, draft: SceneDraft): Promise<ActionResult<SceneForEditor>>;
+  /**
+   * Overwrites the scene. Keeps the version it replaced in SCENE.PreviousVersion.
+   * `expectedLastModified` (the editor's loaded `lastModified`): refused if the scene was saved since.
+   */
+  saveScene(sceneId: number, draft: SceneDraft, expectedLastModified?: string): Promise<ActionResult<SceneForEditor>>;
   setSceneLocked(sceneId: number, locked: boolean): Promise<ActionResult>;
   /** Copy named "<name> copy" (then "copy 2", ...), unlocked, assigned to nobody. */
   duplicateScene(sceneId: number): Promise<ActionResult<{ sceneId: number }>>;
@@ -121,7 +131,9 @@ export type DesignerActions = {
   /** Adds assignments for one client (2 s transition). Already assigned scenes are left as they are. */
   assignScenes(clientId: number, sceneIds: number[]): Promise<ActionResult>;
   unassignScene(clientId: number, sceneId: number): Promise<ActionResult>;
+  /** Renames the bridge at `address` (every client's HUE_BRIDGE row there). 1 to LIMITS.bridgeName characters. */
+  renameBridge(address: string, name: string): Promise<ActionResult>;
 };
 
 /** Limits shared by the editor's inputs and the server's checks (match db/schema.sql). */
-export const LIMITS = { sceneName: 100, description: 500, groupName: 100 } as const;
+export const LIMITS = { sceneName: 100, description: 500, groupName: 100, bridgeName: 100 } as const;

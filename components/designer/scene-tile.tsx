@@ -21,7 +21,7 @@ function SwatchBadge({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The ⋯ menu: Lock, Duplicate, Delete. A <details> popover that closes on outside click, Esc, or a choice. */
+/** The ⋯ menu: Lock or Unlock, Duplicate, Delete. A <details> popover that closes on outside click, Esc, or a choice. */
 function MoreMenu({ scene, disabled, onAction }: { scene: DesignerSceneSummary; disabled: boolean; onAction: (a: TileAction) => void }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -57,7 +57,11 @@ function MoreMenu({ scene, disabled, onAction }: { scene: DesignerSceneSummary; 
         <Ellipsis className="size-5" />
       </summary>
       <div className="absolute bottom-full right-0 z-40 mb-2 flex w-56 flex-col rounded-[20px] bg-popover p-2 shadow-[0_12px_40px_rgba(0,0,0,0.6)] ring-1 ring-white/10">
-        {!scene.isLocked && (
+        {scene.isLocked ? (
+          <button type="button" className={item} onClick={() => choose("unlock")}>
+            <LockOpen aria-hidden className="size-[18px] text-muted-foreground" /> Unlock
+          </button>
+        ) : (
           <button type="button" className={item} onClick={() => choose("lock")}>
             <Lock aria-hidden className="size-[18px] text-muted-foreground" /> Lock
           </button>
@@ -109,20 +113,18 @@ export function SceneTile({
       </span>
     </>
   );
-  const swatchClass = "relative flex h-32 flex-col justify-end overflow-hidden rounded-[20px] p-4 text-white";
+  // The banner is oversized so its glows can drift slowly toward the far corner while the tile is hovered.
+  const swatchClass =
+    "relative flex h-32 flex-col justify-end overflow-hidden rounded-[20px] p-4 text-white bg-[length:135%_135%] bg-[position:0%_0%] transition-[background-position,scale] duration-[1200ms,150ms] ease-out group-hover/tile:bg-[position:100%_100%] motion-reduce:transition-none";
 
   return (
-    <li aria-busy={busy || undefined} className="flex min-w-0 flex-col rounded-[24px] bg-card p-2 ring-1 ring-white/[0.06]">
+    <li aria-busy={busy || undefined} className="group/tile flex min-w-0 flex-col rounded-[24px] bg-card p-2 ring-1 ring-white/[0.06]">
       {scene.isDefault ? (
-        <div style={{ backgroundImage: scene.swatch }} className={swatchClass}>
+        <div style={{ backgroundImage: scene.banner }} className={swatchClass}>
           {swatchInner}
         </div>
       ) : (
-        <Link
-          href={editHref}
-          style={{ backgroundImage: scene.swatch }}
-          className={cn(swatchClass, "transition-transform duration-150 ease-out active:scale-[0.98] motion-reduce:transition-none")}
-        >
+        <Link href={editHref} style={{ backgroundImage: scene.banner }} className={cn(swatchClass, "active:scale-[0.98]")}>
           {swatchInner}
         </Link>
       )}

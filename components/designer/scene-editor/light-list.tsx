@@ -56,10 +56,11 @@ export function LightList({
                   className={cn("size-3.5 shrink-0 rounded-full ring-1 ring-white/20", !load && "bg-transparent ring-white/30", load && !lit && "opacity-35")}
                   style={look ? { backgroundColor: displayColor(light.supportsColor, look.color) } : undefined}
                 />
+                {/* Names and groups wrap rather than truncate: nothing is hidden behind "…" on a narrow column. */}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[15px] font-semibold">{light.name}</span>
-                  <span className="flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground">
-                    <span className="truncate">{!load ? "Not in scene" : group ? `${group.name} group` : "No group"}</span>
+                  <span className="block text-[15px] font-semibold leading-snug [overflow-wrap:anywhere]">{light.name}</span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-muted-foreground">
+                    <span className="[overflow-wrap:anywhere]">{!load ? "Not in scene" : group ? `${group.name.trim() || "Unnamed"} group` : "No group"}</span>
                     {custom && (
                       <span className="shrink-0 rounded-full bg-amber-soft px-2 text-[11px] font-semibold leading-[18px] text-amber-foreground">Custom</span>
                     )}

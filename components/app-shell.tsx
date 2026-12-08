@@ -19,7 +19,7 @@ function Avatar({ account, className }: { account: Account; className?: string }
   return (
     <span
       aria-hidden
-      className={cn("flex size-9 shrink-0 items-center justify-center rounded-full bg-amber text-[13px] font-bold text-black", className)}
+      className={cn("flex size-9 shrink-0 items-center justify-center rounded-full bg-white/[0.12] text-[13px] font-bold text-foreground", className)}
     >
       {initialsOf(account)}
     </span>
@@ -221,7 +221,12 @@ export function AppShell({
 }) {
   const hidden = useHideOnScroll();
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-background">
+    // --shell-h: the bar's current height, so a page's own sticky toolbar can sit right under it.
+    // Set in CSS so it also follows the bar reopening for keyboard focus (focus-within below).
+    <div
+      data-shell-hidden={hidden || undefined}
+      className="flex min-h-dvh flex-1 flex-col bg-background [--shell-h:64px] data-shell-hidden:[--shell-h:0px] has-[>header:focus-within]:[--shell-h:64px]"
+    >
       {/* The row height animates to 0, so the page follows the bar. Keyboard focus inside reopens it. */}
       <header
         data-hidden={hidden || undefined}

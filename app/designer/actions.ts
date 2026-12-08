@@ -10,13 +10,14 @@ import {
   listSceneNames,
   removeAssignment,
   removeScene,
+  renameBridgeRows,
   replaceSceneClients,
   sceneNameTaken,
   updateScene,
   updateSceneLocked,
 } from "@/lib/db/designer-queries";
 import { getSceneForEditor, requireDesignerId } from "@/lib/designer/data";
-import type { ActionResult, SceneDraft, SceneForEditor } from "@/lib/designer/types";
+import { LIMITS, type ActionResult, type SceneDraft, type SceneForEditor } from "@/lib/designer/types";
 import { copyName, isId, parseIds, validateDraft } from "@/lib/designer/validate";
 
 // Every action re-checks the session and its arguments: Server Actions are reachable by direct POST.
@@ -25,6 +26,7 @@ const DUPLICATE_NAME = "A scene with that name already exists.";
 const NOT_FOUND = "That scene doesn't exist.";
 const BUILT_IN = "Built-in scenes can't be changed.";
 const LOCKED = "This scene is locked. Unlock it first.";
+const CHANGED = "This scene was saved in another window. Reload to see the latest version before saving.";
 
 const ok = <T>(value: T): ActionResult<T> => ({ ok: true, value });
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
@@ -44,6 +46,11 @@ function revalidateScenes(sceneIds: number[]) {
 
 async function knownLightIds() {
   return new Set((await listLightRows()).map((l) => l.hueDeviceId));
+}
+
+/** Why a guarded write changed nothing: the scene was deleted, or locked, in the meantime. */
+async function whyNot(designerId: number, sceneId: number) {
+  return (await ownScene(designerId, sceneId)) ? LOCKED : NOT_FOUND;
 }
 
 /** The designer's scene, or null. */
@@ -67,19 +74,30 @@ export async function createScene(draft: SceneDraft): Promise<ActionResult<{ sce
   }
 }
 
-export async function saveScene(sceneId: number, draft: SceneDraft): Promise<ActionResult<SceneForEditor>> {
+export async function saveScene(
+  sceneId: number,
+  draft: SceneDraft,
+  expectedLastModified?: string,
+): Promise<ActionResult<SceneForEditor>> {
   const designerId = await requireDesignerId();
   if (!isId(sceneId)) return fail(NOT_FOUND);
   const current = await getSceneForEditor(sceneId);
   if (!current) return fail(NOT_FOUND);
   if (current.isDefault) return fail(BUILT_IN);
   if (current.isLocked) return fail(LOCKED);
+  // Saved elsewhere since this editor loaded it (another tab): don't overwrite that save.
+  if (typeof expectedLastModified === "string" && expectedLastModified !== current.lastModified) return fail(CHANGED);
   const valid = validateDraft(draft, await knownLightIds());
   if (!valid.ok) return valid;
   if (await sceneNameTaken(designerId, valid.value.name, sceneId)) return fail(DUPLICATE_NAME);
   const { name, description, groups, loads } = current;
   try {
-    if (!(await updateScene(designerId, sceneId, valid.value, { name, description, groups, loads }))) return fail(LOCKED);
+    const saved = await updateScene(designerId, sceneId, valid.value, { name, description, groups, loads }, expectedLastModified);
+    if (!saved) {
+      // Locked or deleted meanwhile, or another tab saved first (the check above can race).
+      const scene = await ownScene(designerId, sceneId);
+      return fail(!scene ? NOT_FOUND : scene.isLocked ? LOCKED : CHANGED);
+    }
   } catch (e) {
     if (isUniqueViolation(e)) return fail(DUPLICATE_NAME);
     throw e;
@@ -124,7 +142,7 @@ export async function deleteScene(sceneId: number): Promise<ActionResult> {
   if (!scene) return fail(NOT_FOUND);
   if (scene.isDefault) return fail("Built-in scenes can't be deleted.");
   if (scene.isLocked) return fail(LOCKED);
-  if (!(await removeScene(designerId, sceneId))) return fail(LOCKED);
+  if (!(await removeScene(designerId, sceneId))) return fail(await whyNot(designerId, sceneId));
   revalidateScenes([sceneId]);
   return ok(null);
 }
@@ -161,5 +179,16 @@ export async function unassignScene(clientId: number, sceneId: number): Promise<
   if (scene.isDefault) return fail("Built-in scenes can't be unassigned.");
   await removeAssignment(designerId, clientId, sceneId);
   revalidateScenes([sceneId]);
+  return ok(null);
+}
+
+export async function renameBridge(address: string, name: string): Promise<ActionResult> {
+  await requireDesignerId();
+  if (typeof address !== "string" || typeof name !== "string" || address.length > 255) return fail("That bridge doesn't exist.");
+  const trimmed = name.trim().replace(/\s+/g, " ");
+  if (!trimmed) return fail("Give the bridge a name.");
+  if (trimmed.length > LIMITS.bridgeName) return fail(`Keep the name to ${LIMITS.bridgeName} characters or fewer.`);
+  if (!(await renameBridgeRows(address, trimmed))) return fail("That bridge doesn't exist.");
+  revalidatePath("/designer", "layout");
   return ok(null);
 }

@@ -4,7 +4,7 @@
 
 export type CurrentScene = { activeSceneIds: number[] };
 
-/** Saves from before the list was kept per bridge. Read as a fallback, never written. */
+/** The single list saved before lists were kept per bridge. Its bridge is unknown, so it is dropped, not reused. */
 const LEGACY_KEY = "daisy.currentScene";
 const EMPTY: CurrentScene = { activeSceneIds: [] };
 
@@ -29,7 +29,8 @@ function createStore(bridgeKey: string): CurrentSceneStore {
   const read = (): CurrentScene => {
     if (cache) return cache;
     try {
-      cache = parse(localStorage.getItem(key) ?? localStorage.getItem(LEGACY_KEY));
+      localStorage.removeItem(LEGACY_KEY);
+      cache = parse(localStorage.getItem(key));
     } catch {
       cache = EMPTY;
     }

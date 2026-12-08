@@ -4,17 +4,23 @@ import { RefreshCw, TriangleAlert } from "lucide-react";
 import { useBridge } from "@/components/bridge-provider";
 import { cn } from "@/lib/utils";
 
-/** Header chip: green Connected, amber Simulated, red Unreachable (with Reconnect, which calls `retry`). */
-export function BridgeStatusChip({ lightCount, className }: { lightCount: number; className?: string }) {
+/** The live bridge state as a label, a screen-reader sentence and colours. Also used by the designer's bridge picker. */
+export function useBridgeStatus(lightCount?: number) {
   const { mode, error, retry } = useBridge();
-  const lights = `${lightCount} light${lightCount === 1 ? "" : "s"}`;
+  const lights = lightCount === undefined ? "" : ` with ${lightCount} light${lightCount === 1 ? "" : "s"}`;
   const [label, detail, tone, dot] = error
     ? ["Unreachable", "Hue Bridge unreachable", "bg-danger-soft text-danger", "bg-danger"]
     : mode === "live"
-      ? ["Connected", `Hue Bridge connected with ${lights}`, "bg-success-soft text-success-foreground", "bg-success"]
+      ? ["Connected", `Hue Bridge connected${lights}`, "bg-success-soft text-success-foreground", "bg-success"]
       : mode === "simulated"
-        ? ["Simulated", `Simulated Hue Bridge with ${lights}`, "bg-amber-soft text-amber-foreground", "bg-amber"]
+        ? ["Simulated", `Simulated Hue Bridge${lights}`, "bg-amber-soft text-amber-foreground", "bg-amber"]
         : ["Connecting", "Connecting to your Hue Bridge", "bg-muted text-muted-foreground", "bg-muted-foreground animate-pulse"];
+  return { label, detail, tone, dot, error, retry };
+}
+
+/** Header chip: green Connected, amber Simulated, red Unreachable (with Reconnect, which calls `retry`). */
+export function BridgeStatusChip({ lightCount, className }: { lightCount?: number; className?: string }) {
+  const { label, detail, tone, dot, error, retry } = useBridgeStatus(lightCount);
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
       <div role="status" title={detail} className={cn("inline-flex h-8 items-center gap-2 rounded-full px-3 text-[13px] font-semibold", tone)}>
