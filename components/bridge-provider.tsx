@@ -2,19 +2,23 @@
 
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
 import { BridgeController, type ControllerState } from "@/lib/bridge/controller";
+import { localBridgeConfigFromEnv } from "@/lib/bridge/local";
 import { mqttConfigFromEnv } from "@/lib/bridge/mqtt";
 import type { HueOp } from "@/lib/bridge/types";
 import { currentSceneStore, type CurrentScene } from "@/lib/current-scene";
 
-// One controller (and one MQTT connection) per tab, created on first use in the browser.
+// One controller (and one live connection) per tab, created on first use in the browser.
+// NEXT_PUBLIC_LOCAL_BRIDGE_URL (the USB bridge) wins over the MQTT relay when both are set.
 let controller: BridgeController | null = null;
-const getController = () => (controller ??= new BridgeController(mqttConfigFromEnv()));
+const getController = () =>
+  (controller ??= new BridgeController(localBridgeConfigFromEnv() ?? mqttConfigFromEnv()));
 const subscribe = (cb: () => void) => getController().subscribe(cb);
 const getState = () => getController().getState();
 
 const SERVER_STATE: ControllerState = {
   mode: "connecting",
   configured: false,
+  transport: null,
   snapshot: { seq: 0, lights: {} },
   error: null,
 };

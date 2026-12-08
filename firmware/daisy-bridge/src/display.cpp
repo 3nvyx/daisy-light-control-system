@@ -23,7 +23,10 @@ static portMUX_TYPE textLock = portMUX_INITIALIZER_UNLOCKED;
 bool display_begin() {
   Wire.begin(PIN_OLED_SDA, PIN_OLED_SCL);
   Wire.setClock(400000);
-  present = oled.begin(SSD1306_SWITCHCAPVCC, OLED_I2C_ADDRESS);
+  // oled.begin() reports success even when nothing is wired, and every redraw
+  // then floods the serial port with I2C errors. Ask the bus first.
+  Wire.beginTransmission(OLED_I2C_ADDRESS);
+  present = Wire.endTransmission() == 0 && oled.begin(SSD1306_SWITCHCAPVCC, OLED_I2C_ADDRESS);
   if (!present) {
     Serial.printf("[oled] no display found at 0x%02X (check VCC/GND/SDA 21/SCL 22)\n", OLED_I2C_ADDRESS);
     return false;
@@ -62,7 +65,8 @@ void display_loop() {
 
   // Line 1: Wi-Fi + IP
   oled.setCursor(0, 0);
-  if (WiFi.status() == WL_CONNECTED) oled.printf("WiFi %s", WiFi.localIP().toString().c_str());
+  if (!wifiConfigured()) oled.print("USB only (no WiFi)");
+  else if (WiFi.status() == WL_CONNECTED) oled.printf("WiFi %s", WiFi.localIP().toString().c_str());
   else oled.print("WiFi connecting...");
 
   // Line 2: MQTT

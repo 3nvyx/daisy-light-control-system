@@ -47,6 +47,7 @@ static Light lights[LIGHT_COUNT];
 static SemaphoreHandle_t lock;
 static bool wasFading = false;
 static std::atomic<bool> fadesFinishedFlag{false};  // set by the fade task, taken by the loop
+static std::atomic<uint32_t> batchCount{0};          // batches applied since boot
 
 // ---- Small helpers -----------------------------------------------------------
 
@@ -254,7 +255,12 @@ void lights_applyBatch(const LightOp *ops, size_t count) {
       applyToLight(ops[i].lightId - 1, ops[i].cmd, now);
     }
   }
+  batchCount++;
   xSemaphoreGive(lock);
+}
+
+uint32_t lights_batchCount() {
+  return batchCount;
 }
 
 void lights_apply(uint8_t lightId, const LightCommand &cmd) {

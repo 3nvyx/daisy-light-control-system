@@ -1,9 +1,11 @@
 // Daisy demo bridge - an ESP32 that pretends to be a Philips Hue bridge.
 //
-// Two ways to control the 5 lights (contract: docs/demo/bridge-api.md):
+// Three ways to control the 5 lights (contract: docs/demo/bridge-api.md):
 //   1. Cloud relay: MQTT over TLS (relay_mqtt.cpp), used by the Vercel web demo.
 //   2. Local Hue v1 REST API on http://daisy-bridge.local (hue_rest.cpp).
-// Both feed the same light engine (lights.cpp), which fades the LEDs.
+//   3. The same Hue v1 API over the USB cable (serial_api.cpp), no Wi-Fi needed.
+//      tools/hue_usb.py serves it as http://localhost:8080 on the computer.
+// All of them feed the same light engine (lights.cpp), which fades the LEDs.
 //
 // Wiring and flashing: docs/demo/wiring.md
 #include <Arduino.h>
@@ -15,6 +17,7 @@
 #include "hue_rest.h"
 #include "lights.h"
 #include "relay_mqtt.h"
+#include "serial_api.h"
 
 // ---- Wi-Fi ----------------------------------------------------------------------
 
@@ -22,7 +25,11 @@ static bool wifiWasConnected = false;
 static uint32_t lastWifiHintMs = 0;
 
 static void startWifi() {
-  WiFi.mode(WIFI_STA);
+  WiFi.mode(WIFI_STA);  // always: the web server needs the network stack to exist
+  if (!wifiConfigured()) {
+    Serial.println("[wifi] no Wi-Fi in secrets.h: USB-only mode (Hue API over the USB cable)");
+    return;
+  }
   WiFi.setHostname(MDNS_HOSTNAME);
   WiFi.setSleep(false);  // faster replies; the board is USB-powered anyway
   WiFi.setAutoReconnect(true);
@@ -31,6 +38,7 @@ static void startWifi() {
 }
 
 static void checkWifi() {
+  if (!wifiConfigured()) return;
   bool connected = WiFi.status() == WL_CONNECTED;
   if (connected && !wifiWasConnected) {
     Serial.printf("[wifi] connected, IP %s, signal %d dBm\n", WiFi.localIP().toString().c_str(),
@@ -79,6 +87,7 @@ static void checkButton() {
 // ---- Boot self-test: briefly light every LED so you can check the wiring -------------
 
 static uint32_t selfTestOffAtMs = 0;
+static uint32_t selfTestBatch = 0;  // lights_batchCount() right after the self-test
 
 static void startSelfTest() {
   LightCommand white;
@@ -97,6 +106,7 @@ static void startSelfTest() {
 
   LightOp ops[] = {{1, red}, {2, blue}, {3, white}, {4, white}, {5, white}};
   lights_applyBatch(ops, 5);
+  selfTestBatch = lights_batchCount();
   selfTestOffAtMs = millis() + 1200;
   Serial.println("[test] self-test: 1 red, 2 blue, 3-5 white, then all off");
 }
@@ -104,6 +114,9 @@ static void startSelfTest() {
 static void checkSelfTest() {
   if (selfTestOffAtMs && (int32_t)(millis() - selfTestOffAtMs) >= 0) {
     selfTestOffAtMs = 0;
+    // A command arrived during the self-test (e.g. right after the USB tool
+    // opened the port, which reboots the board): keep it, skip the "all off".
+    if (lights_batchCount() != selfTestBatch) return;
     LightCommand off;
     off.hasOn = true;
     off.on = false;
@@ -115,6 +128,7 @@ static void checkSelfTest() {
 // ---- Arduino entry points ------------------------------------------------------------
 
 void setup() {
+  Serial.setRxBufferSize(SERIAL_RX_BUFFER_SIZE);  // must come before begin()
   Serial.begin(115200);
   delay(300);
   Serial.println();
@@ -128,6 +142,7 @@ void setup() {
   startWifi();
   hue_rest_begin();
   relay_begin();
+  serial_api_begin();
   startSelfTest();
 }
 
