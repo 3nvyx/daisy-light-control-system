@@ -133,6 +133,12 @@ test("blinkSteps: off and back twice, ending on the restore op", () => {
   assert.deepEqual(steps.at(-1), [restore]);
 });
 
+test("blinkSteps: a light that is off flashes on, ending off", () => {
+  const off = restoreOp("3", undefined);
+  const on = { path: "/lights/3/state", body: { on: true, bri: 254, transitiontime: 0 } };
+  assert.deepEqual(blinkSteps("3", off), [[on], [off], [on], [off]]);
+});
+
 test("sceneOffOpsByBridge: only the scene's own lights, off, per chosen bridge", () => {
   const loads = [load("3"), load("1", { isOn: false }), load("1"), load("2", { bridgeAddress: B })];
   const byBridge = sceneOffOpsByBridge(loads, [A]); // B isn't chosen: left out

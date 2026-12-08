@@ -83,11 +83,13 @@ export function restoreOp(hueDeviceId: string, state: LightState | undefined): H
 }
 
 /**
- * Blink: Hue's `alert` isn't simulated, so blink by hand. Off, back, off, back; the last step is
- * always `restore`, so the light ends as it started. The caller sends one step at a time, to the light's
- * own bridge, with a pause between.
+ * Blink: Hue's `alert` isn't simulated, so blink by hand. A lit light goes off, back, off, back; a dark one flashes
+ * on instead (off would show nothing). The last step is always `restore`, so the light ends as it started. The
+ * caller sends one step at a time, to the light's own bridge, with a pause between.
  */
 export function blinkSteps(hueDeviceId: string, restore: HueOp): HueOp[][] {
-  const off = offOp(hueDeviceId);
-  return [[off], [restore], [off], [restore]];
+  const flash: HueOp = restore.body.on
+    ? offOp(hueDeviceId)
+    : { path: `/lights/${hueDeviceId}/state`, body: { on: true, bri: 254, transitiontime: 0 } };
+  return [[flash], [restore], [flash], [restore]];
 }
