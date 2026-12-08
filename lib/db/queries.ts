@@ -46,6 +46,64 @@ export async function recordClientLogin(email: string) {
     WHERE Email = ${email.trim().toLowerCase()}`;
 }
 
+export type GoogleIdentity = {
+  /** Google's stable account id (`sub`), stored as GoogleID. */
+  googleId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  avatar: string | null;
+};
+
+export type LinkResult = "designer" | "client" | "new-client" | "conflict";
+
+// GoogleID matches when it's still the seed placeholder "pending:<email>" or already this account.
+// A different real GoogleID means another Google account claimed this email first: refuse.
+
+/**
+ * Real Google sign-in (UC-1). The email decides the role: a DESIGNER row wins, then a CLIENT row,
+ * and anyone else becomes a new Client with the two Default Scenes assigned.
+ */
+export async function linkGoogleAccount(g: GoogleIdentity): Promise<LinkResult> {
+  const sql = db();
+  const email = g.email.trim().toLowerCase();
+  const pending = `pending:${email}`;
+
+  const designer = await sql`
+    UPDATE designer SET GoogleID = ${g.googleId}, LastLoginDate = GREATEST(now(), AccountCreationDate)
+    WHERE Email = ${email} AND GoogleID IN (${pending}, ${g.googleId})
+    RETURNING DesignerID`;
+  if (designer.length) return "designer";
+  if ((await sql`SELECT 1 FROM designer WHERE Email = ${email}`).length) return "conflict";
+
+  const client = await sql`
+    UPDATE client SET GoogleID = ${g.googleId}, LastLoginDate = GREATEST(now(), AccountCreationDate)
+    WHERE Email = ${email} AND GoogleID IN (${pending}, ${g.googleId})
+    RETURNING ClientID`;
+  if (client.length) return "client";
+  if ((await sql`SELECT 1 FROM client WHERE Email = ${email}`).length) return "conflict";
+
+  // One statement, so the client and its Default Scene assignments are created together.
+  // ON CONFLICT covers a double-click racing two first sign-ins.
+  await sql`
+    WITH c AS (
+      INSERT INTO client (GoogleID, Email, FirstName, LastName, Avatar, LastLoginDate)
+      VALUES (${g.googleId}, ${email}, ${g.firstName}, ${g.lastName}, ${g.avatar}, now())
+      ON CONFLICT DO NOTHING
+      RETURNING ClientID
+    )
+    INSERT INTO scene_assignment (SceneID, ClientID)
+    SELECT s.SceneID, c.ClientID FROM c CROSS JOIN scene s WHERE s.IsDefault`;
+  return (await findClientByEmail(email)) ? "new-client" : "conflict";
+}
+
+export async function findDesignerByEmail(email: string) {
+  const rows = await db()`
+    SELECT Email AS "email", FirstName || ' ' || LastName AS "name"
+    FROM designer WHERE Email = ${email.trim().toLowerCase()}`;
+  return (rows[0] as { email: string; name: string } | undefined) ?? null;
+}
+
 export async function getClientBridge(clientId: number): Promise<BridgeRecord | null> {
   const rows = await db()`
     SELECT b.BridgeID AS "bridgeId", b.BridgeAddress AS "bridgeAddress",
