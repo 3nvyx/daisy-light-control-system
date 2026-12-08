@@ -1,0 +1,334 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1460" width="1800" height="1460">
+<rect width="1800" height="1460" fill="#ffffff"/>
+<defs><pattern id="holes" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="1.6" fill="#e4dccb"/></pattern><radialGradient id="rgbglow" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9dde3"/></radialGradient><radialGradient id="whiteglow" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f1ead2"/></radialGradient></defs>
+<rect x="20" y="88" width="1760" height="1000" rx="18" fill="#f8f4ea" stroke="#e2d8c2"/>
+<rect x="20" y="88" width="1760" height="1000" rx="18" fill="url(#holes)"/>
+<text x="40" y="42" font-family="Helvetica, Arial, sans-serif" font-size="30" font-weight="bold" fill="#222" text-anchor="start" >Daisy demo bridge: wiring diagram</text>
+<text x="40" y="72" font-family="Helvetica, Arial, sans-serif" font-size="17" font-weight="normal" fill="#444" text-anchor="start" >ESP32 + 2 RGB LEDs + 3 white LEDs + OLED + link button. Every LED leg that goes to a GPIO pin gets its own resistor: 100 Ω for white LEDs and blue legs, 220 Ω for red and green.</text>
+<rect x="760" y="128" width="280" height="802" rx="12" fill="#1f3b4d" stroke="#0f2533" stroke-width="3"/>
+<rect x="845" y="138" width="110" height="150" rx="4" fill="#b9c0c7" stroke="#7d868f"/>
+<rect x="845" y="138" width="110" height="30" fill="#24323c"/>
+<text x="900" y="220" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#333" text-anchor="middle" >ESP32</text>
+<text x="900" y="238" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#333" text-anchor="middle" >WROOM-32</text>
+<text x="900" y="610" font-family="Helvetica, Arial, sans-serif" font-size="22" font-weight="bold" fill="#ffffff" text-anchor="middle" transform="rotate(-90 900 610)">ESP32 DevKit</text>
+<text x="900" y="820" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#cfe3ef" text-anchor="middle" transform="rotate(-90 900 820)">38-pin shown</text>
+<rect x="868" y="926" width="64" height="30" rx="6" fill="#9aa3ab" stroke="#5f6870"/>
+<text x="900" y="976" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#444" text-anchor="middle" >USB-C (to your computer)</text>
+<rect x="767" y="163" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="785" y="159" width="39" height="21" rx="4" fill="#ffffff" stroke="#d32f2f" stroke-width="2.5"/>
+<text x="789" y="175" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >3V3</text>
+<rect x="767" y="203" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="215" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >EN</text>
+<rect x="767" y="243" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="255" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >VP</text>
+<rect x="767" y="283" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="295" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >VN</text>
+<rect x="767" y="323" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="335" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >34</text>
+<rect x="767" y="363" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="375" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >35</text>
+<rect x="767" y="403" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="785" y="399" width="66" height="21" rx="4" fill="#ffffff" stroke="#ef6c00" stroke-width="2.5"/>
+<text x="789" y="415" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >GPIO32</text>
+<rect x="767" y="443" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="785" y="439" width="66" height="21" rx="4" fill="#ffffff" stroke="#2e7d32" stroke-width="2.5"/>
+<text x="789" y="455" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >GPIO33</text>
+<rect x="767" y="483" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="785" y="479" width="66" height="21" rx="4" fill="#ffffff" stroke="#ef6c00" stroke-width="2.5"/>
+<text x="789" y="495" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >GPIO25</text>
+<rect x="767" y="523" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="785" y="519" width="66" height="21" rx="4" fill="#ffffff" stroke="#ef6c00" stroke-width="2.5"/>
+<text x="789" y="535" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >GPIO26</text>
+<rect x="767" y="563" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="785" y="559" width="66" height="21" rx="4" fill="#ffffff" stroke="#ef6c00" stroke-width="2.5"/>
+<text x="789" y="575" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >GPIO27</text>
+<rect x="767" y="603" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="615" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >14</text>
+<rect x="767" y="643" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="655" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >12</text>
+<rect x="767" y="683" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="785" y="679" width="39" height="21" rx="4" fill="#ffffff" stroke="#212121" stroke-width="2.5"/>
+<text x="789" y="695" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >GND</text>
+<rect x="767" y="723" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="735" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >13</text>
+<rect x="767" y="763" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="775" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >SD2</text>
+<rect x="767" y="803" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="815" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >SD3</text>
+<rect x="767" y="843" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="855" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >CMD</text>
+<rect x="767" y="883" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="788" y="895" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="start" >5V</text>
+<rect x="1019" y="163" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="175" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >GND</text>
+<rect x="1019" y="203" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="949" y="199" width="66" height="21" rx="4" fill="#ffffff" stroke="#ef6c00" stroke-width="2.5"/>
+<text x="1011" y="215" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="end" >GPIO23</text>
+<rect x="1019" y="243" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="949" y="239" width="66" height="21" rx="4" fill="#ffffff" stroke="#e0a800" stroke-width="2.5"/>
+<text x="1011" y="255" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="end" >GPIO22</text>
+<rect x="1019" y="283" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="295" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >TX</text>
+<rect x="1019" y="323" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="335" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >RX</text>
+<rect x="1019" y="363" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="949" y="359" width="66" height="21" rx="4" fill="#ffffff" stroke="#1e63c6" stroke-width="2.5"/>
+<text x="1011" y="375" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="end" >GPIO21</text>
+<rect x="1019" y="403" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="415" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >GND</text>
+<rect x="1019" y="443" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="949" y="439" width="66" height="21" rx="4" fill="#ffffff" stroke="#ef6c00" stroke-width="2.5"/>
+<text x="1011" y="455" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="end" >GPIO19</text>
+<rect x="1019" y="483" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="949" y="479" width="66" height="21" rx="4" fill="#ffffff" stroke="#ef6c00" stroke-width="2.5"/>
+<text x="1011" y="495" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="end" >GPIO18</text>
+<rect x="1019" y="523" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="535" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >5</text>
+<rect x="1019" y="563" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="949" y="559" width="66" height="21" rx="4" fill="#ffffff" stroke="#ef6c00" stroke-width="2.5"/>
+<text x="1011" y="575" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="end" >GPIO17</text>
+<rect x="1019" y="603" width="14" height="14" rx="2" fill="#ffd54f" stroke="#3a2f00" stroke-width="1"/>
+<rect x="949" y="599" width="66" height="21" rx="4" fill="#ffffff" stroke="#ef6c00" stroke-width="2.5"/>
+<text x="1011" y="615" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="end" >GPIO16</text>
+<rect x="1019" y="643" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="655" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >4</text>
+<rect x="1019" y="683" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="695" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >0</text>
+<rect x="1019" y="723" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="735" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >2</text>
+<rect x="1019" y="763" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="775" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >15</text>
+<rect x="1019" y="803" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="815" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >SD1</text>
+<rect x="1019" y="843" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="855" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >SD0</text>
+<rect x="1019" y="883" width="14" height="14" rx="2" fill="#c9a227" stroke="#3a2f00" stroke-width="1"/>
+<text x="1012" y="895" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#8fb1c4" text-anchor="end" >CLK</text>
+<line x1="100" y1="1010" x2="1740" y2="1010" stroke="#1e63c6" stroke-width="8" stroke-linecap="round"/>
+<line x1="40" y1="1052" x2="1760" y2="1052" stroke="#d32f2f" stroke-width="8" stroke-linecap="round"/>
+<text x="990" y="998" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#1e63c6" text-anchor="start" >−  GND rail (blue edge line)</text>
+<text x="150" y="1078" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#d32f2f" text-anchor="start" >+  3.3 V rail (red edge line)</text>
+<path d="M 1026.0 210.0 L 1632.0 210.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 210.0 L 1632.0 210.0" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1668.0 210.0 L 1730.0 210.0 L 1730.0 1010.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1668.0 210.0 L 1730.0 210.0 L 1730.0 1010.0" fill="none" stroke="#212121" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 250.0 L 1420.0 250.0 L 1420.0 312.0 A 8 8 0 0 1 1420.0 328.0 L 1420.0 350.0 L 1520.0 350.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 250.0 L 1420.0 250.0 L 1420.0 312.0 A 8 8 0 0 1 1420.0 328.0 L 1420.0 350.0 L 1520.0 350.0" fill="none" stroke="#e0a800" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 370.0 L 1395.0 370.0 L 1395.0 320.0 L 1520.0 320.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 370.0 L 1395.0 370.0 L 1395.0 320.0 L 1520.0 320.0" fill="none" stroke="#1e63c6" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1520.0 380.0 L 1470.0 380.0 L 1470.0 1002.0 A 8 8 0 0 1 1470.0 1018.0 L 1470.0 1052.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1520.0 380.0 L 1470.0 380.0 L 1470.0 1002.0 A 8 8 0 0 1 1470.0 1018.0 L 1470.0 1052.0" fill="none" stroke="#d32f2f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1520.0 410.0 L 1495.0 410.0 L 1495.0 1010.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1520.0 410.0 L 1495.0 410.0 L 1495.0 1010.0" fill="none" stroke="#212121" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 450.0 L 1290.0 450.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 450.0 L 1290.0 450.0" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1330.0 450.0 L 1372.0 450.0 L 1372.0 1010.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1330.0 450.0 L 1372.0 450.0 L 1372.0 1010.0" fill="none" stroke="#212121" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 490.0 L 1062.0 490.0 L 1062.0 500.0 L 1210.2 500.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 490.0 L 1062.0 490.0 L 1062.0 500.0 L 1210.2 500.0" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 570.0 L 1062.0 570.0 L 1062.0 560.0 L 1178.0 560.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 570.0 L 1062.0 570.0 L 1062.0 560.0 L 1178.0 560.0" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 610.0 L 1062.0 610.0 L 1062.0 620.0 L 1210.2 620.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1026.0 610.0 L 1062.0 610.0 L 1062.0 620.0 L 1210.2 620.0" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1322.0 560.0 L 1345.0 560.0 L 1345.0 1010.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 1322.0 560.0 L 1345.0 560.0 L 1345.0 1010.0" fill="none" stroke="#212121" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 170.0 L 728.0 170.0 L 728.0 104.0 L 40.0 104.0 L 40.0 1052.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 170.0 L 728.0 170.0 L 728.0 104.0 L 40.0 104.0 L 40.0 1052.0" fill="none" stroke="#d32f2f" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 690.0 L 728.0 690.0 L 728.0 1010.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 690.0 L 728.0 690.0 L 728.0 1010.0" fill="none" stroke="#212121" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 410.0 L 748.0 410.0 L 748.0 330.0 L 208.0 330.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 410.0 L 748.0 410.0 L 748.0 330.0 L 208.0 330.0" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 172.0 330.0 L 110.0 330.0 L 110.0 1010.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 172.0 330.0 L 110.0 330.0 L 110.0 1010.0" fill="none" stroke="#212121" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 450.0 L 423.0 450.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 450.0 L 423.0 450.0" fill="none" stroke="#2e7d32" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 377.0 450.0 L 330.0 450.0 L 330.0 1010.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 377.0 450.0 L 330.0 450.0 L 330.0 1010.0" fill="none" stroke="#212121" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 490.0 L 740.0 490.0 L 740.0 500.0 L 599.8 500.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 490.0 L 740.0 490.0 L 740.0 500.0 L 599.8 500.0" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 530.0 L 740.0 530.0 L 740.0 560.0 L 632.0 560.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 530.0 L 740.0 530.0 L 740.0 560.0 L 632.0 560.0" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 570.0 L 740.0 570.0 L 740.0 620.0 L 599.8 620.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 774.0 570.0 L 740.0 570.0 L 740.0 620.0 L 599.8 620.0" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 488.0 560.0 L 465.0 560.0 L 465.0 1010.0" fill="none" stroke="#ffffff" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M 488.0 560.0 L 465.0 560.0 L 465.0 1010.0" fill="none" stroke="#212121" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="1730" cy="1010" r="7" fill="#212121" stroke="#fff" stroke-width="2"/>
+<circle cx="1470" cy="1052" r="7" fill="#d32f2f" stroke="#fff" stroke-width="2"/>
+<circle cx="1495" cy="1010" r="7" fill="#212121" stroke="#fff" stroke-width="2"/>
+<circle cx="1372" cy="1010" r="7" fill="#212121" stroke="#fff" stroke-width="2"/>
+<circle cx="1345" cy="1010" r="7" fill="#212121" stroke="#fff" stroke-width="2"/>
+<circle cx="40" cy="1052" r="7" fill="#d32f2f" stroke="#fff" stroke-width="2"/>
+<circle cx="728" cy="1010" r="7" fill="#212121" stroke="#fff" stroke-width="2"/>
+<circle cx="110" cy="1010" r="7" fill="#212121" stroke="#fff" stroke-width="2"/>
+<circle cx="330" cy="1010" r="7" fill="#212121" stroke="#fff" stroke-width="2"/>
+<circle cx="465" cy="1010" r="7" fill="#212121" stroke="#fff" stroke-width="2"/>
+<rect x="1532.0" y="201.0" width="56" height="18" rx="8" fill="#e8cfa0" stroke="#8a6d3b" stroke-width="1.5"/>
+<rect x="1543" y="201.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="1553" y="201.0" width="5" height="18" fill="#111111"/>
+<rect x="1563" y="201.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="1579" y="201.0" width="5" height="18" fill="#c9a227"/>
+<text x="1560" y="237" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6b4f1d" text-anchor="middle" >100 Ω</text>
+<circle cx="1650" cy="210" r="20" fill="url(#whiteglow)" stroke="#9e9e9e" stroke-width="2"/>
+<line x1="1670" y1="196" x2="1670" y2="224" stroke="#616161" stroke-width="4"/>
+<text x="1616" y="198" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#c62828" text-anchor="middle" >+</text>
+<text x="1680" y="198" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#333" text-anchor="middle" >−</text>
+<text x="1650" y="250" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#555" text-anchor="middle" >long leg = +</text>
+<text x="1650" y="178" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#111" text-anchor="middle" >Light 3 · Cove 1</text>
+<rect x="1520" y="290" width="185" height="150" rx="8" fill="#1c4e9a" stroke="#0d2f63" stroke-width="2"/>
+<rect x="1582" y="306" width="109" height="118" rx="3" fill="#0b0b0b"/>
+<text x="1636.5" y="360" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#7fd3ff" text-anchor="middle" >OLED</text>
+<text x="1636.5" y="382" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#7fd3ff" text-anchor="middle" >128×64</text>
+<rect x="1514" y="314" width="12" height="12" fill="#c9a227" stroke="#3a2f00"/>
+<text x="1532" y="325" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#ffffff" text-anchor="start" >SDA</text>
+<rect x="1514" y="344" width="12" height="12" fill="#c9a227" stroke="#3a2f00"/>
+<text x="1532" y="355" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#ffffff" text-anchor="start" >SCL</text>
+<rect x="1514" y="374" width="12" height="12" fill="#c9a227" stroke="#3a2f00"/>
+<text x="1532" y="385" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#ffffff" text-anchor="start" >VCC</text>
+<rect x="1514" y="404" width="12" height="12" fill="#c9a227" stroke="#3a2f00"/>
+<text x="1532" y="415" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#ffffff" text-anchor="start" >GND</text>
+<text x="1612.5" y="278" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#111" text-anchor="middle" >0.96" OLED (SSD1306, I2C)</text>
+<text x="1612.5" y="462" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#555" text-anchor="middle" >match the pin LABELS printed</text>
+<text x="1612.5" y="478" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#555" text-anchor="middle" >on your OLED, not their order</text>
+<rect x="1172.0" y="441.0" width="56" height="18" rx="8" fill="#e8cfa0" stroke="#8a6d3b" stroke-width="1.5"/>
+<rect x="1183" y="441.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="1193" y="441.0" width="5" height="18" fill="#111111"/>
+<rect x="1203" y="441.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="1219" y="441.0" width="5" height="18" fill="#c9a227"/>
+<text x="1200" y="477" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6b4f1d" text-anchor="middle" >100 Ω</text>
+<circle cx="1310" cy="450" r="20" fill="url(#whiteglow)" stroke="#9e9e9e" stroke-width="2"/>
+<line x1="1330" y1="436" x2="1330" y2="464" stroke="#616161" stroke-width="4"/>
+<text x="1276" y="438" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#c62828" text-anchor="middle" >+</text>
+<text x="1340" y="438" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#333" text-anchor="middle" >−</text>
+<text x="1310" y="490" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#555" text-anchor="middle" >long leg = +</text>
+<text x="1310" y="418" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#111" text-anchor="middle" >Light 4 · Cove 2</text>
+<rect x="1102.0" y="491.0" width="56" height="18" rx="8" fill="#e8cfa0" stroke="#8a6d3b" stroke-width="1.5"/>
+<rect x="1113" y="491.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="1123" y="491.0" width="5" height="18" fill="#111111"/>
+<rect x="1133" y="491.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="1149" y="491.0" width="5" height="18" fill="#c9a227"/>
+<text x="1130" y="527" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6b4f1d" text-anchor="middle" >100 Ω</text>
+<rect x="1102.0" y="551.0" width="56" height="18" rx="8" fill="#e8cfa0" stroke="#8a6d3b" stroke-width="1.5"/>
+<rect x="1113" y="551.0" width="5" height="18" fill="#c62828"/>
+<rect x="1123" y="551.0" width="5" height="18" fill="#c62828"/>
+<rect x="1133" y="551.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="1149" y="551.0" width="5" height="18" fill="#c9a227"/>
+<text x="1130" y="587" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6b4f1d" text-anchor="middle" >220 Ω</text>
+<rect x="1102.0" y="611.0" width="56" height="18" rx="8" fill="#e8cfa0" stroke="#8a6d3b" stroke-width="1.5"/>
+<rect x="1113" y="611.0" width="5" height="18" fill="#c62828"/>
+<rect x="1123" y="611.0" width="5" height="18" fill="#c62828"/>
+<rect x="1133" y="611.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="1149" y="611.0" width="5" height="18" fill="#c9a227"/>
+<text x="1130" y="647" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6b4f1d" text-anchor="middle" >220 Ω</text>
+<circle cx="1250" cy="560" r="72" fill="url(#rgbglow)" stroke="#8d96a0" stroke-width="2.5"/>
+<text x="1250" y="566" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#56606b" text-anchor="middle" >RGB</text>
+<circle cx="1210.2005025157353" cy="500" r="9" fill="#1e88e5" stroke="#fff" stroke-width="2"/>
+<text x="1234.2005025157353" y="506" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#1e88e5" text-anchor="middle" >B</text>
+<circle cx="1178.0" cy="560" r="9" fill="#43a047" stroke="#fff" stroke-width="2"/>
+<text x="1202.0" y="566" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#43a047" text-anchor="middle" >G</text>
+<circle cx="1210.2005025157353" cy="620" r="9" fill="#e53935" stroke="#fff" stroke-width="2"/>
+<text x="1234.2005025157353" y="626" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#e53935" text-anchor="middle" >R</text>
+<text x="1250" y="656" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#111" text-anchor="middle" >Light 1 · Pendant L</text>
+<text x="1250" y="674" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#555" text-anchor="middle" >RGB LED #1</text>
+<text x="1335" y="830" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="bold" fill="#212121" text-anchor="middle" transform="rotate(-90 1335 830)">common (longest) leg → GND</text>
+<text x="480" y="830" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="bold" fill="#212121" text-anchor="middle" transform="rotate(-90 480 830)">common (longest) leg → GND</text>
+<rect x="272.0" y="321.0" width="56" height="18" rx="8" fill="#e8cfa0" stroke="#8a6d3b" stroke-width="1.5"/>
+<rect x="283" y="321.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="293" y="321.0" width="5" height="18" fill="#111111"/>
+<rect x="303" y="321.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="319" y="321.0" width="5" height="18" fill="#c9a227"/>
+<text x="300" y="357" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6b4f1d" text-anchor="middle" >100 Ω</text>
+<circle cx="190" cy="330" r="20" fill="url(#whiteglow)" stroke="#9e9e9e" stroke-width="2"/>
+<line x1="170" y1="316" x2="170" y2="344" stroke="#616161" stroke-width="4"/>
+<text x="224" y="318" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#c62828" text-anchor="middle" >+</text>
+<text x="160" y="318" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#333" text-anchor="middle" >−</text>
+<text x="190" y="370" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#555" text-anchor="middle" >long leg = +</text>
+<text x="190" y="298" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#111" text-anchor="middle" >Light 5 · Desk</text>
+<rect x="377" y="427" width="46" height="46" rx="5" fill="#37474f" stroke="#1c262b" stroke-width="2"/>
+<circle cx="400" cy="450" r="13" fill="#90a4ae" stroke="#263238" stroke-width="2"/>
+<text x="400" y="416" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#111" text-anchor="middle" >Link button</text>
+<text x="400" y="492" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#555" text-anchor="middle" >diagonal legs</text>
+<rect x="642.0" y="491.0" width="56" height="18" rx="8" fill="#e8cfa0" stroke="#8a6d3b" stroke-width="1.5"/>
+<rect x="653" y="491.0" width="5" height="18" fill="#c62828"/>
+<rect x="663" y="491.0" width="5" height="18" fill="#c62828"/>
+<rect x="673" y="491.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="689" y="491.0" width="5" height="18" fill="#c9a227"/>
+<text x="670" y="527" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6b4f1d" text-anchor="middle" >220 Ω</text>
+<rect x="642.0" y="551.0" width="56" height="18" rx="8" fill="#e8cfa0" stroke="#8a6d3b" stroke-width="1.5"/>
+<rect x="653" y="551.0" width="5" height="18" fill="#c62828"/>
+<rect x="663" y="551.0" width="5" height="18" fill="#c62828"/>
+<rect x="673" y="551.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="689" y="551.0" width="5" height="18" fill="#c9a227"/>
+<text x="670" y="587" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6b4f1d" text-anchor="middle" >220 Ω</text>
+<rect x="642.0" y="611.0" width="56" height="18" rx="8" fill="#e8cfa0" stroke="#8a6d3b" stroke-width="1.5"/>
+<rect x="653" y="611.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="663" y="611.0" width="5" height="18" fill="#111111"/>
+<rect x="673" y="611.0" width="5" height="18" fill="#6d4c41"/>
+<rect x="689" y="611.0" width="5" height="18" fill="#c9a227"/>
+<text x="670" y="647" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#6b4f1d" text-anchor="middle" >100 Ω</text>
+<circle cx="560" cy="560" r="72" fill="url(#rgbglow)" stroke="#8d96a0" stroke-width="2.5"/>
+<text x="560" y="566" font-family="Helvetica, Arial, sans-serif" font-size="20" font-weight="bold" fill="#56606b" text-anchor="middle" >RGB</text>
+<circle cx="599.7994974842647" cy="500" r="9" fill="#e53935" stroke="#fff" stroke-width="2"/>
+<text x="575.7994974842647" y="506" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#e53935" text-anchor="middle" >R</text>
+<circle cx="632.0" cy="560" r="9" fill="#43a047" stroke="#fff" stroke-width="2"/>
+<text x="608.0" y="566" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#43a047" text-anchor="middle" >G</text>
+<circle cx="599.7994974842647" cy="620" r="9" fill="#1e88e5" stroke="#fff" stroke-width="2"/>
+<text x="575.7994974842647" y="626" font-family="Helvetica, Arial, sans-serif" font-size="16" font-weight="bold" fill="#1e88e5" text-anchor="middle" >B</text>
+<text x="560" y="656" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#111" text-anchor="middle" >Light 2 · Pendant R</text>
+<text x="560" y="674" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="normal" fill="#555" text-anchor="middle" >RGB LED #2</text>
+<rect x="20" y="1110" width="560" height="330" rx="14" fill="#fafafa" stroke="#d6d6d6"/>
+<text x="40" y="1144" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#111" text-anchor="start" >Wire colours</text>
+<line x1="44" y1="1178" x2="104" y2="1178" stroke="#d32f2f" stroke-width="6" stroke-linecap="round"/>
+<text x="120" y="1183" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#222" text-anchor="start" >3.3 V power (red)</text>
+<line x1="44" y1="1212" x2="104" y2="1212" stroke="#212121" stroke-width="6" stroke-linecap="round"/>
+<text x="120" y="1217" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#222" text-anchor="start" >GND / ground (black)</text>
+<line x1="44" y1="1246" x2="104" y2="1246" stroke="#ef6c00" stroke-width="6" stroke-linecap="round"/>
+<text x="120" y="1251" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#222" text-anchor="start" >LED signal: GPIO → resistor → LED (orange)</text>
+<line x1="44" y1="1280" x2="104" y2="1280" stroke="#1e63c6" stroke-width="6" stroke-linecap="round"/>
+<text x="120" y="1285" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#222" text-anchor="start" >OLED SDA, data (blue)</text>
+<line x1="44" y1="1314" x2="104" y2="1314" stroke="#e0a800" stroke-width="6" stroke-linecap="round"/>
+<text x="120" y="1319" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#222" text-anchor="start" >OLED SCL, clock (yellow)</text>
+<line x1="44" y1="1348" x2="104" y2="1348" stroke="#2e7d32" stroke-width="6" stroke-linecap="round"/>
+<text x="120" y="1353" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#222" text-anchor="start" >Button signal (green)</text>
+<circle cx="74" cy="1382" r="7" fill="#212121"/>
+<text x="120" y="1387" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#222" text-anchor="start" >dot = connected to the rail</text>
+<path d="M 44 1416 L 104 1416" stroke="#212121" stroke-width="4"/>
+<path d="M 74 1394 L 74 1408 A 8 8 0 0 1 74 1424 L 74 1428" fill="none" stroke="#d32f2f" stroke-width="4"/>
+<text x="120" y="1421" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="normal" fill="#222" text-anchor="start" >little hop = wires cross, NOT connected</text>
+<rect x="600" y="1110" width="560" height="330" rx="14" fill="#fafafa" stroke="#d6d6d6"/>
+<text x="620" y="1144" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#111" text-anchor="start" >Which leg is which?</text>
+<path d="M 678 1240 A 22 22 0 0 1 722 1240 L 722 1270 L 678 1270 Z" fill="url(#whiteglow)" stroke="#9e9e9e" stroke-width="2"/>
+<line x1="722" y1="1238" x2="722" y2="1270" stroke="#616161" stroke-width="4"/>
+<line x1="690" y1="1270" x2="690" y2="1370" stroke="#9e9e9e" stroke-width="4"/>
+<line x1="710" y1="1270" x2="710" y2="1340" stroke="#9e9e9e" stroke-width="4"/>
+<text x="682" y="1390" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#c62828" text-anchor="end" >long = +</text>
+<text x="718" y="1360" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#333" text-anchor="start" >short = −</text>
+<text x="700" y="1206" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#222" text-anchor="middle" >White LED</text>
+<text x="754" y="1262" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#555" text-anchor="start" >flat edge = −</text>
+<path d="M 966 1240 A 34 34 0 0 1 1034 1240 L 1034 1274 L 966 1274 Z" fill="url(#rgbglow)" stroke="#8d96a0" stroke-width="2"/>
+<line x1="976" y1="1274" x2="976" y2="1369" stroke="#9e9e9e" stroke-width="4"/>
+<line x1="992" y1="1274" x2="992" y2="1399" stroke="#9e9e9e" stroke-width="4"/>
+<line x1="1008" y1="1274" x2="1008" y2="1379" stroke="#9e9e9e" stroke-width="4"/>
+<line x1="1024" y1="1274" x2="1024" y2="1379" stroke="#9e9e9e" stroke-width="4"/>
+<text x="976" y="1388" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#e53935" text-anchor="middle" >R</text>
+<text x="992" y="1418" font-family="Helvetica, Arial, sans-serif" font-size="13" font-weight="bold" fill="#212121" text-anchor="end" >common</text>
+<text x="992" y="1432" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#555" text-anchor="end" >(longest)</text>
+<text x="1008" y="1398" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#43a047" text-anchor="middle" >G</text>
+<text x="1026" y="1398" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#1e88e5" text-anchor="middle" >B</text>
+<text x="1000" y="1178" font-family="Helvetica, Arial, sans-serif" font-size="15" font-weight="bold" fill="#222" text-anchor="middle" >RGB LED</text>
+<text x="1000" y="1196" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="normal" fill="#555" text-anchor="middle" >(usual order, check yours)</text>
+<rect x="1180" y="1110" width="600" height="330" rx="14" fill="#fafafa" stroke="#d6d6d6"/>
+<text x="1200" y="1144" font-family="Helvetica, Arial, sans-serif" font-size="18" font-weight="bold" fill="#111" text-anchor="start" >Good to know</text>
+<text x="1200" y="1180" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >Common-ANODE RGB LED?</text>
+<text x="1214" y="1199" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#333" text-anchor="start" >Its longest leg goes to the RED 3.3 V rail, not GND,</text>
+<text x="1214" y="1222" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#333" text-anchor="start" >and uncomment -DRGB_COMMON_ANODE=1 in platformio.ini.</text>
+<text x="1200" y="1245" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >30-pin board?</text>
+<text x="1214" y="1264" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#333" text-anchor="start" >Same GPIO numbers (printed D16, D17 …). Its 3V3 pin</text>
+<text x="1214" y="1287" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#333" text-anchor="start" >is the last pin on the right; GND is next to it.</text>
+<text x="1200" y="1310" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >Resistors:</text>
+<text x="1214" y="1329" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#333" text-anchor="start" >100 Ω = brown-black-brown. 220 Ω = red-red-brown.</text>
+<text x="1214" y="1352" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#333" text-anchor="start" >No 100 Ω? Two 220 Ω side by side work. Either way round.</text>
+<text x="1200" y="1375" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >Button:</text>
+<text x="1214" y="1394" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#333" text-anchor="start" >4-leg buttons: use two diagonally opposite legs.</text>
+<text x="1200" y="1417" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="#111" text-anchor="start" >ESP32 is wide:</text>
+<text x="1214" y="1436" font-family="Helvetica, Arial, sans-serif" font-size="14" font-weight="normal" fill="#333" text-anchor="start" >bridge it across two breadboards side by side.</text>
+</svg>

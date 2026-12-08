@@ -1,0 +1,21 @@
+stateDiagram-v2
+    direction LR
+    [*] --> Connecting : Operator signs in
+
+    state "Connecting to Hue Bridge" as Connecting
+    state "Idle (no scene active)" as Idle
+    state "Transitioning (fade)" as Transitioning
+    state "Scene Active" as Active
+    state "Error" as Error
+
+    Connecting --> Idle : Bridge connected
+    Connecting --> Error : Bridge unreachable
+
+    Idle --> Transitioning : Activate scene / All On / All Off
+    Active --> Transitioning : Activate another scene
+    Transitioning --> Active : Fade done after transition time (0 s - 10 min, default 2 s)
+    Transitioning --> Error : Hue API call fails (no auto retry)
+
+    Error --> Connecting : User retries
+    Active --> [*] : Sign out
+    Idle --> [*] : Sign out
