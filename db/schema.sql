@@ -45,6 +45,8 @@ CREATE TABLE scene (
   PreviousVersion  JSONB,
   UNIQUE (DesignerID, SceneName)
 );
+-- Names are unique per designer ignoring case and outer spaces, as the designer app checks them.
+CREATE UNIQUE INDEX scene_designer_name_ci ON scene (DesignerID, lower(btrim(SceneName)));
 
 -- 2.4 SCENE_ASSIGNMENT (Scene 'assigned to' Client, M:N)
 CREATE TABLE scene_assignment (
@@ -73,6 +75,7 @@ CREATE TABLE hue_bridge (
   BridgeID         INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   ClientID         INT          NOT NULL UNIQUE REFERENCES client (ClientID) ON DELETE CASCADE,
   BridgeAddress    VARCHAR(255) NOT NULL CHECK (btrim(BridgeAddress) <> ''),
+  BridgeName       VARCHAR(100),   -- shown to the designer; falls back to BridgeAddress
   ConnectionStatus VARCHAR(20)  NOT NULL DEFAULT 'Connecting'
                    CHECK (ConnectionStatus IN ('Connecting', 'Connected', 'Unreachable')),
   LastErrorMessage VARCHAR(500),

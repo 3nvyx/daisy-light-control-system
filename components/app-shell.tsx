@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DaisyLogo } from "@/components/daisy-logo";
@@ -9,13 +10,16 @@ import { cn } from "@/lib/utils";
 
 type Account = { firstName: string; lastName: string; email: string };
 
+/** A page link in the menu drawer (the designer's Scenes and Clients). `match` marks it current for sub-pages too. */
+export type ShellLink = { href: string; label: string; icon?: React.ReactNode; match?: "exact" | "prefix" };
+
 const initialsOf = (a: Account) => `${a.firstName[0] ?? ""}${a.lastName[0] ?? ""}`.toUpperCase();
 
 function Avatar({ account, className }: { account: Account; className?: string }) {
   return (
     <span
       aria-hidden
-      className={cn("flex size-9 shrink-0 items-center justify-center rounded-full bg-amber text-[13px] font-bold text-black", className)}
+      className={cn("flex size-9 shrink-0 items-center justify-center rounded-full bg-white/[0.12] text-[13px] font-bold text-foreground", className)}
     >
       {initialsOf(account)}
     </span>
@@ -36,9 +40,13 @@ function AccountDetails({ account }: { account: Account }) {
   );
 }
 
-/** Hamburger left of the logo: opens a left drawer with the account and Sign out. Native <dialog> gives focus trapping and Esc. */
-function MenuDrawer({ account }: { account: Account }) {
+/**
+ * Hamburger left of the logo: opens a left drawer with any page links, then the account and Sign out.
+ * Native <dialog> gives focus trapping and Esc.
+ */
+function MenuDrawer({ account, links = [] }: { account: Account; links?: ShellLink[] }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pathname = usePathname();
   // Slide out with the same timing as the slide in, then actually close. Reduced motion closes at once.
   const close = () => {
     const d = ref.current;
@@ -91,6 +99,28 @@ function MenuDrawer({ account }: { account: Account }) {
             </button>
             <DaisyLogo />
           </div>
+          {links.length > 0 && (
+            <nav aria-label="Pages" className="mt-6 flex flex-col gap-1">
+              {links.map((l) => {
+                const current = l.match === "prefix" ? pathname === l.href || pathname.startsWith(`${l.href}/`) : pathname === l.href;
+                return (
+                  <Link
+                    key={l.href}
+                    href={l.href}
+                    onClick={close}
+                    aria-current={current ? "page" : undefined}
+                    className={cn(
+                      "flex h-12 items-center gap-3 rounded-2xl px-3 text-[15px] font-semibold transition-colors",
+                      current ? "bg-white text-black" : "text-foreground hover:bg-white/[0.06]",
+                    )}
+                  >
+                    {l.icon}
+                    {l.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          )}
           <div className="mt-auto rounded-[20px] bg-card p-3">
             <AccountDetails account={account} />
             <SignOutButton className="mt-3 rounded-2xl" />
@@ -176,10 +206,27 @@ function useHideOnScroll(threshold = 8, settleMs = 400) {
  * Client app shell: a top bar with a menu button and the logo. Everything else lives on one page, so there is no page nav.
  * The bar folds away while the user scrolls down and the page moves up into its space; scrolling up brings both back.
  */
-export function AppShell({ account, children }: { account: Account | null; children: React.ReactNode }) {
+export function AppShell({
+  account,
+  children,
+  links,
+  homeHref = "/home",
+}: {
+  account: Account | null;
+  children: React.ReactNode;
+  /** Page links for the menu drawer. The client app has none. */
+  links?: ShellLink[];
+  /** Where the logo goes. */
+  homeHref?: string;
+}) {
   const hidden = useHideOnScroll();
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-background">
+    // --shell-h: the bar's current height, so a page's own sticky toolbar can sit right under it.
+    // Set in CSS so it also follows the bar reopening for keyboard focus (focus-within below).
+    <div
+      data-shell-hidden={hidden || undefined}
+      className="flex min-h-dvh flex-1 flex-col bg-background [--shell-h:64px] data-shell-hidden:[--shell-h:0px] has-[>header:focus-within]:[--shell-h:64px]"
+    >
       {/* The row height animates to 0, so the page follows the bar. Keyboard focus inside reopens it. */}
       <header
         data-hidden={hidden || undefined}
@@ -190,8 +237,8 @@ export function AppShell({ account, children }: { account: Account | null; child
       >
         <div className="min-h-0 overflow-hidden bg-background/55 shadow-[inset_0_-1px_0_rgba(255,255,255,0.08),inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-2xl backdrop-saturate-150">
           <div className="mx-auto flex h-16 w-full max-w-[1180px] items-center gap-2 px-4 sm:px-6 lg:px-10">
-            {account && <MenuDrawer account={account} />}
-            <Link href="/home" aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
+            {account && <MenuDrawer account={account} links={links} />}
+            <Link href={homeHref} aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
               <DaisyLogo />
             </Link>
           </div>

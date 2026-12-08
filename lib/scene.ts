@@ -89,6 +89,30 @@ export function buildAllOffOps(transitionSec: number): HueOp[] {
   return [{ path: "/groups/0/action", body: { on: false, transitiontime: secondsToTransitionTime(transitionSec) } }];
 }
 
+/** White-only lights preview as this warm white. */
+const WARM_WHITE = "#FFE7C2";
+
+/**
+ * A diagonal CSS gradient for a scene's banner: one stop per distinct light colour (up to 3), brightest first,
+ * ending in a deep shade of the last colour. Brighter lights read more vivid. Oversize it to let it drift on hover.
+ */
+export function sceneBanner(resolved: ResolvedLight[], colorLightIds: ReadonlySet<string> = COLOR_LIGHT_IDS): string {
+  const brightest = new Map<string, number>();
+  for (const l of resolved) {
+    if (!l.on) continue;
+    const color = colorLightIds.has(l.hueDeviceId) ? l.color : WARM_WHITE;
+    brightest.set(color, Math.max(brightest.get(color) ?? 0, l.brightness));
+  }
+  const colors = [...brightest].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  if (colors.length === 0) return "linear-gradient(135deg, #3f3f46, #27272a 50%, #09090b)";
+  const stops = colors.map(([color, bri]) => `color-mix(in oklab, ${color} ${70 + Math.round(bri * 0.3)}%, #18181b)`);
+  const last = colors[colors.length - 1][0];
+  // One colour: lift the start a touch so it still reads as a gradient, not a flat fill.
+  if (colors.length === 1) stops.unshift(`color-mix(in oklab, ${last} 85%, white)`);
+  stops.push(`color-mix(in oklab, ${last} 35%, #09090b)`);
+  return `linear-gradient(135deg, ${stops.join(", ")})`;
+}
+
 /** A CSS gradient preview of a scene, brightest lights first. */
 export function sceneSwatch(resolved: ResolvedLight[], colorLightIds: ReadonlySet<string> = COLOR_LIGHT_IDS): string {
   const on = resolved.filter((l) => l.on).sort((a, b) => b.brightness - a.brightness);
