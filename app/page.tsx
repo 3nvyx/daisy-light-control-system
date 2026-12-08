@@ -27,41 +27,41 @@ export default async function LoginPage({ searchParams }: PageProps<"/">) {
   const errorText = error ? (ERRORS[String(error)] ?? "Sign-in didn’t work. Please try again.") : null;
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-background lg:grid lg:grid-cols-2">
-      <section className="relative flex min-h-[46dvh] flex-col overflow-hidden bg-[#18181b] px-6 pb-16 pt-8 sm:px-10 lg:min-h-dvh lg:px-14 lg:py-12">
+    <div className="flex min-h-dvh flex-1 flex-col bg-background lg:grid lg:grid-cols-[1.1fr_1fr]">
+      <section className="relative flex min-h-[46dvh] flex-col overflow-hidden bg-[#111113] px-6 pb-16 pt-8 sm:px-10 lg:m-3 lg:min-h-0 lg:rounded-[32px] lg:px-14 lg:py-12">
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_60%_45%,rgba(245,158,11,0.78)_0%,rgba(180,83,9,0.36)_34%,transparent_64%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_68%_40%,rgba(245,158,11,0.7)_0%,rgba(180,83,9,0.32)_32%,transparent_62%),radial-gradient(circle_at_18%_92%,rgba(99,102,241,0.28)_0%,transparent_45%)]"
         />
         <DaisyLogo className="relative" />
         <div className="relative my-auto pt-10">
-          <h1 className="max-w-[15ch] text-[30px] font-semibold leading-[1.15] tracking-[-0.01em] text-white sm:text-[40px] lg:text-[48px]">
+          <h1 className="max-w-[15ch] text-[32px] font-bold leading-[1.1] tracking-[-0.02em] text-white sm:text-[44px] lg:text-[52px]">
             Your lights, set the way your designer intended.
           </h1>
-          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/75 sm:text-[17px]">
+          <p className="mt-4 max-w-md text-[15px] leading-relaxed text-white/80 sm:text-[17px]">
             Switch the lighting scenes your designer created for your home.
           </p>
         </div>
       </section>
 
-      <section className="relative -mt-8 flex flex-1 justify-center rounded-t-[32px] bg-background px-6 pb-10 pt-8 sm:px-10 lg:mt-0 lg:items-center lg:rounded-none">
+      <section className="relative -mt-8 flex flex-1 justify-center rounded-t-[32px] bg-background px-6 pb-10 pt-9 sm:px-10 lg:mt-0 lg:items-center lg:rounded-none">
         <div className="w-full max-w-sm">
-          <h2 className="text-[24px] font-semibold tracking-[-0.01em]">Sign in</h2>
+          <h2 className="text-[28px] font-bold tracking-[-0.02em]">Sign in</h2>
           <p className="mt-2 text-[15px] leading-snug text-muted-foreground">
             Use your Google account to open Daisy. Your access comes with your account.
           </p>
 
           {errorText && (
-            <p role="alert" className="mt-5 rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">
+            <p role="alert" className="mt-5 rounded-2xl bg-danger-soft px-4 py-3 text-[14px] text-danger">
               {errorText}
             </p>
           )}
 
-          <div className="mt-6" style={{ fontFamily: "Roboto, Arial, sans-serif" }}>
+          <div className="mt-7" style={{ fontFamily: "Roboto, Arial, sans-serif" }}>
             {authConfigured ? (
               <Link
                 href="/choose-account"
-                className={`${googleButton} hover:bg-[#f8fafd] hover:shadow-[0_1px_2px_rgba(60,64,67,0.3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0]`}
+                className={`${googleButton} hover:bg-[#f8fafd] hover:shadow-[0_1px_2px_rgba(60,64,67,0.3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a8c7fa]`}
               >
                 <GoogleG /> Sign in with Google
               </Link>
@@ -72,11 +72,11 @@ export default async function LoginPage({ searchParams }: PageProps<"/">) {
             )}
           </div>
           {!authConfigured && (
-            <p className="mt-3 rounded-xl bg-muted px-3 py-2 text-xs leading-snug text-muted-foreground">
+            <p className="mt-3 rounded-2xl bg-muted px-4 py-3 text-xs leading-snug text-muted-foreground">
               Sign-in isn’t configured on this deployment. Set AUTH_SECRET.
             </p>
           )}
-          <p className="mt-6 text-xs text-muted-foreground">Daisy never sees your Google password.</p>
+          <p className="mt-6 text-[13px] text-muted-foreground">Daisy never sees your Google password.</p>
         </div>
       </section>
     </div>

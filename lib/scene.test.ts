@@ -3,7 +3,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lightAt } from "./bridge/fade";
 import { hexToHueSat, pctToBri, secondsToTransitionTime } from "./hue";
-import { buildAllOffOps, buildAllOnOps, buildSceneOps, resolveSceneLoads, type SceneLoadRow } from "./scene";
+import {
+  buildAllOffOps,
+  buildAllOnOps,
+  buildSceneOffOps,
+  buildSceneOps,
+  buildStackOps,
+  resolveSceneLoads,
+  type SceneLoadRow,
+} from "./scene";
 import { formatTransition, stepDown, stepUp } from "./transition";
 
 test("hex → hue/sat", () => {
@@ -47,14 +55,41 @@ test("scene resolution: own value, group inheritance, defaults, off", () => {
   ]);
 });
 
-test("scene ops: colour lights get hue/sat, white lights bri only, missing lights off", () => {
-  const resolved = resolveSceneLoads([row("1", { color: "#FF0000", brightness: 100 }), row("3", { brightness: 50 })]);
-  const ops = buildSceneOps(resolved, ["1", "2", "3"], 2);
-  assert.deepEqual(ops, [
+test("scene on: lights only its own lit lights, leaves every other light alone", () => {
+  const resolved = resolveSceneLoads([
+    row("1", { color: "#FF0000", brightness: 100 }),
+    row("3", { brightness: 50 }),
+    row("5", { isOn: false }), // left off by this scene: not its light, not touched
+  ]);
+  assert.deepEqual(buildSceneOps(resolved, 2), [
     { path: "/lights/1/state", body: { on: true, bri: 254, transitiontime: 20, hue: 0, sat: 254 } },
-    { path: "/lights/2/state", body: { on: false, transitiontime: 20 } },
     { path: "/lights/3/state", body: { on: true, bri: 127, transitiontime: 20 } },
   ]);
+});
+
+// Two scenes sharing light 2: A lights 1 and 2, B lights 2 and 3.
+const sceneA = resolveSceneLoads([row("1", { brightness: 100 }), row("2", { color: "#FF0000", brightness: 100 }), row("3", { isOn: false })]);
+const sceneB = resolveSceneLoads([row("2", { color: "#0000FF", brightness: 50 }), row("3", { brightness: 20 })]);
+
+test("stack: the last scene turned on wins on a shared light", () => {
+  assert.deepEqual(buildStackOps([sceneA, sceneB], 0), [
+    { path: "/lights/1/state", body: { on: true, bri: 254, transitiontime: 0, hue: 7123, sat: 23 } }, // colour light, near-white
+    { path: "/lights/2/state", body: { on: true, bri: 127, transitiontime: 0, hue: 43690, sat: 254 } },
+    { path: "/lights/3/state", body: { on: true, bri: 51, transitiontime: 0 } },
+  ]);
+});
+
+test("scene off: shared lights fall back to the scene underneath, the rest fade out", () => {
+  // B off with A still on: light 2 returns to A's red, light 3 (only B lights it) goes off.
+  assert.deepEqual(buildSceneOffOps(sceneB, [sceneA], 1), [
+    { path: "/lights/2/state", body: { on: true, bri: 254, transitiontime: 10, hue: 0, sat: 254 } },
+    { path: "/lights/3/state", body: { on: false, transitiontime: 10 } },
+  ]);
+  // Last scene off: all its lights fade out.
+  assert.deepEqual(
+    buildSceneOffOps(sceneA, [], 1).map((o) => [o.path, o.body.on]),
+    [["/lights/1/state", false], ["/lights/2/state", false]],
+  );
 });
 
 test("All On / All Off use group 0", () => {

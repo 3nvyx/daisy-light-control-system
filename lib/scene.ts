@@ -26,36 +26,54 @@ export function resolveSceneLoads(rows: SceneLoadRow[]): ResolvedLight[] {
 
 const lightPath = (id: string) => `/lights/${id}/state`;
 
+function onOp(l: ResolvedLight, transitiontime: number, colorLightIds: ReadonlySet<string>): HueOp {
+  const body = { on: true, bri: pctToBri(l.brightness), transitiontime };
+  return { path: lightPath(l.hueDeviceId), body: colorLightIds.has(l.hueDeviceId) ? { ...body, ...hexToHueSat(l.color) } : body };
+}
+
 /**
- * Ops that make the bridge match the scene. Lights on the bridge that the scene
- * doesn't include are turned off ("if it's off, it's meant to be off").
+ * Scenes stack. A scene's own lights are the ones it turns on; a light it leaves off or doesn't use
+ * belongs to whatever scene is under it. Given the active scenes bottom to top, returns each lit
+ * light's value from the topmost scene that turns it on (the last scene turned on wins).
  */
-export function buildSceneOps(
+export function composeStack(layers: ResolvedLight[][]): Map<string, ResolvedLight> {
+  const top = new Map<string, ResolvedLight>();
+  for (const layer of layers) for (const l of layer) if (l.on) top.set(l.hueDeviceId, l);
+  return top;
+}
+
+/** "Turn scene on": light this scene's own lights. Every other light is left as it is. */
+export function buildSceneOps(resolved: ResolvedLight[], transitionSec: number, colorLightIds: ReadonlySet<string> = COLOR_LIGHT_IDS): HueOp[] {
+  return buildStackOps([resolved], transitionSec, colorLightIds);
+}
+
+/** Lights every scene in the stack at once, bottom to top (All On). */
+export function buildStackOps(layers: ResolvedLight[][], transitionSec: number, colorLightIds: ReadonlySet<string> = COLOR_LIGHT_IDS): HueOp[] {
+  const transitiontime = secondsToTransitionTime(transitionSec);
+  return [...composeStack(layers).values()]
+    .sort((a, b) => a.hueDeviceId.localeCompare(b.hueDeviceId))
+    .map((l) => onOp(l, transitiontime, colorLightIds));
+}
+
+/**
+ * "Turn scene off": each of this scene's own lights goes back to the topmost scene still on that
+ * lights it, or fades out if none does. `remaining` is the rest of the stack, bottom to top.
+ */
+export function buildSceneOffOps(
   resolved: ResolvedLight[],
-  bridgeLightIds: string[],
+  remaining: ResolvedLight[][],
   transitionSec: number,
   colorLightIds: ReadonlySet<string> = COLOR_LIGHT_IDS,
 ): HueOp[] {
   const transitiontime = secondsToTransitionTime(transitionSec);
-  const byId = new Map(resolved.map((l) => [l.hueDeviceId, l]));
-  const ids = [...new Set([...bridgeLightIds, ...byId.keys()])].sort();
-  return ids.map((id) => {
-    const l = byId.get(id);
-    if (!l || !l.on) return { path: lightPath(id), body: { on: false, transitiontime } };
-    const body = { on: true, bri: pctToBri(l.brightness), transitiontime };
-    return {
-      path: lightPath(id),
-      body: colorLightIds.has(id) ? { ...body, ...hexToHueSat(l.color) } : body,
-    };
-  });
-}
-
-/** "Turn scene off": fade out the lights this scene turns on. */
-export function buildSceneOffOps(resolved: ResolvedLight[], transitionSec: number): HueOp[] {
-  const transitiontime = secondsToTransitionTime(transitionSec);
+  const under = composeStack(remaining);
   return resolved
     .filter((l) => l.on)
-    .map((l) => ({ path: lightPath(l.hueDeviceId), body: { on: false, transitiontime } }));
+    .sort((a, b) => a.hueDeviceId.localeCompare(b.hueDeviceId))
+    .map((l) => {
+      const below = under.get(l.hueDeviceId);
+      return below ? onOp(below, transitiontime, colorLightIds) : { path: lightPath(l.hueDeviceId), body: { on: false, transitiontime } };
+    });
 }
 
 export function buildAllOnOps(transitionSec: number): HueOp[] {

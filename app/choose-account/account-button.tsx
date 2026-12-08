@@ -10,7 +10,7 @@ export function AccountButton({ name, email, roleLabel, color }: Props) {
   return (
     <button
       disabled={pending}
-      className="flex min-h-[64px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-[#f2f6fc] focus-visible:bg-[#e8f0fe] focus-visible:outline-none disabled:cursor-progress"
+      className="flex min-h-[64px] w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-[#2a2b2d] focus-visible:bg-[#2a2b2d] disabled:cursor-progress"
     >
       <span
         aria-hidden
@@ -20,13 +20,13 @@ export function AccountButton({ name, email, roleLabel, color }: Props) {
         {name[0]}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] font-medium text-[#1f1f1f]">{name}</span>
-        <span className="block truncate text-[12px] text-[#444746]">{email}</span>
+        <span className="block truncate text-[14px] font-medium text-[#e3e3e3]">{name}</span>
+        <span className="block truncate text-[12px] text-[#c4c7c5]">{email}</span>
       </span>
       {pending ? (
-        <span aria-label="Signing in" className="size-5 shrink-0 animate-spin rounded-full border-2 border-[#0b57d0] border-t-transparent" />
+        <span aria-label="Signing in" className="size-5 shrink-0 animate-spin rounded-full border-2 border-[#a8c7fa] border-t-transparent" />
       ) : (
-        <span className="shrink-0 rounded-full border border-[#c4c7c5] px-2 py-0.5 text-[11px] font-medium text-[#444746]">{roleLabel}</span>
+        <span className="shrink-0 rounded-full border border-[#8e918f] px-2 py-0.5 text-[11px] font-medium text-[#c4c7c5]">{roleLabel}</span>
       )}
     </button>
   );
