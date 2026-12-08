@@ -1,102 +1,80 @@
 "use client";
 
-import { ChevronDown, Lightbulb } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { DaisyLogo } from "@/components/daisy-logo";
-import { LightPanel, ModeBadge } from "@/components/light-panel";
 import { SignOutButton } from "@/components/sign-out-button";
 import { cn } from "@/lib/utils";
 
 type Account = { firstName: string; lastName: string; email: string };
 
+const initialsOf = (a: Account) => `${a.firstName[0] ?? ""}${a.lastName[0] ?? ""}`.toUpperCase();
+
+function Avatar({ account, className }: { account: Account; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn("flex size-9 shrink-0 items-center justify-center rounded-full bg-amber text-[13px] font-bold text-black", className)}
+    >
+      {initialsOf(account)}
+    </span>
+  );
+}
+
+function AccountDetails({ account }: { account: Account }) {
+  return (
+    <div className="flex items-center gap-3">
+      <Avatar account={account} className="size-11 text-[15px]" />
+      <div className="min-w-0">
+        <p className="truncate text-[15px] font-bold">
+          {account.firstName} {account.lastName}
+        </p>
+        <p className="truncate text-[13px] text-muted-foreground">{account.email}</p>
+      </div>
+    </div>
+  );
+}
+
+/** The avatar opens a small menu with the account and Sign out. */
 function AccountMenu({ account }: { account: Account }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
-    // Close when clicking anywhere outside the menu.
+    // Close when tapping anywhere outside the menu.
     const close = (e: PointerEvent) => {
       if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false;
     };
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, []);
-  const initials = `${account.firstName[0] ?? ""}${account.lastName[0] ?? ""}`.toUpperCase();
   return (
     <details ref={ref} className="relative">
       <summary
         aria-label="Account"
-        className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full bg-amber-soft text-[13px] font-semibold text-amber-foreground hover:ring-2 hover:ring-amber/40 [&::-webkit-details-marker]:hidden"
+        className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full [&::-webkit-details-marker]:hidden"
       >
-        {initials}
+        <Avatar account={account} />
       </summary>
-      <div className="absolute right-0 z-30 mt-2 w-[min(16rem,calc(100vw-2rem))] rounded-2xl border border-border bg-background p-3 shadow-lg">
-        <p className="text-sm font-semibold">
-          {account.firstName} {account.lastName}
-        </p>
-        <p className="truncate text-xs text-muted-foreground">{account.email}</p>
-        <SignOutButton className="mt-3" />
+      <div className="absolute right-0 top-full z-40 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-[24px] bg-popover p-4 shadow-[0_12px_40px_rgba(0,0,0,0.6)] ring-1 ring-white/10">
+        <AccountDetails account={account} />
+        <SignOutButton className="mt-4 rounded-2xl" />
       </div>
     </details>
   );
 }
 
-/**
- * Client app shell: top bar, then content. ≥1024 px: the live light panel sits in a sticky column
- * beside the content. Narrower: it sits below the content behind a toggle (also opened from the top bar).
- */
+/** Client app shell: a top bar with the logo and the account menu. Everything else lives on one page, so there is no page nav. */
 export function AppShell({ account, children }: { account: Account | null; children: React.ReactNode }) {
-  const [showLights, setShowLights] = useState(false);
-  const lightsRef = useRef<HTMLDivElement>(null);
-
-  function openLights() {
-    setShowLights(true);
-    requestAnimationFrame(() => lightsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
-  }
-
   return (
-    <div className="flex min-h-dvh flex-1 flex-col bg-surface">
-      <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center gap-2 px-4 sm:px-6">
-          <Link href="/home" aria-label="Daisy home" className="-ml-1 flex h-11 items-center rounded-xl px-1">
-            <DaisyLogo tone="onLight" />
+    <div className="flex min-h-dvh flex-1 flex-col bg-background">
+      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-background/85 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 w-full max-w-[1180px] items-center justify-between px-4 sm:px-6 lg:px-10">
+          <Link href="/home" aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
+            <DaisyLogo />
           </Link>
-          <div className="flex-1" />
-          <button
-            type="button"
-            onClick={openLights}
-            aria-label="Show live lights"
-            className="flex size-11 items-center justify-center rounded-full hover:bg-muted lg:hidden"
-          >
-            <Lightbulb className="size-5 text-amber" />
-          </button>
           {account && <AccountMenu account={account} />}
         </div>
       </header>
-
-      <div className="mx-auto grid w-full max-w-6xl flex-1 gap-8 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:py-8">
-        <div className="mx-auto w-full min-w-0 max-w-2xl lg:max-w-none">{children}</div>
-
-        <aside className="hidden lg:block">
-          <div className="sticky top-24">
-            <LightPanel />
-          </div>
-        </aside>
-
-        <div ref={lightsRef} className="mx-auto w-full max-w-2xl scroll-mt-20 border-t border-border pt-3 lg:hidden">
-          <button
-            type="button"
-            aria-expanded={showLights}
-            onClick={() => setShowLights((v) => !v)}
-            className="flex min-h-11 w-full items-center gap-2 text-sm font-medium"
-          >
-            <Lightbulb className="size-4 text-amber" />
-            <span className="flex-1 text-left">Live lights</span>
-            <ModeBadge />
-            <ChevronDown className={cn("size-4 transition-transform", showLights && "rotate-180")} />
-          </button>
-          {showLights && <LightPanel className="mt-3" />}
-        </div>
-      </div>
+      <div className="mx-auto w-full min-w-0 max-w-[1180px] flex-1 px-4 pb-10 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">{children}</div>
     </div>
   );
 }

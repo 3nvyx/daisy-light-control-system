@@ -8,6 +8,7 @@ import { useBridge } from "@/components/bridge-provider";
 import { BridgeErrorCard } from "@/components/bridge-status";
 import { FadeProgress, fadeIsRunning } from "@/components/fade-progress";
 import { useNow } from "@/components/hooks";
+import { LightPanel } from "@/components/light-panel";
 import { TransitionControl } from "@/components/transition-control";
 import type { SceneCard } from "@/lib/client-data";
 import { cn } from "@/lib/utils";
@@ -59,70 +60,80 @@ export function SceneDetail({ scene, bridgeAddress }: { scene: SceneCard; bridge
   }
 
   return (
-    <main className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <Link
-          href="/home"
-          aria-label="Back to your scenes"
-          className="flex size-11 items-center justify-center rounded-xl border border-border bg-background hover:bg-muted"
+    <main className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-10">
+      <div className="flex min-w-0 flex-col gap-5">
+        <div
+          className="relative -mx-4 -mt-4 flex h-[290px] flex-col justify-end overflow-hidden rounded-b-[32px] px-5 pb-6 text-white sm:-mx-6 sm:h-[300px] lg:h-[280px] sm:px-8 sm:pb-8 lg:mx-0 lg:mt-0 lg:rounded-[32px]"
+          style={{ backgroundImage: scene.swatch }}
         >
-          <ChevronLeft className="size-5" />
-        </Link>
-        <button
-          type="button"
-          onClick={star}
-          aria-pressed={favorite}
-          aria-label={favorite ? "Remove from favourites" : "Add to favourites"}
-          className="flex size-11 items-center justify-center rounded-xl border border-border bg-background hover:bg-muted"
-        >
-          <Star className={cn("size-5", favorite ? "fill-amber text-amber" : "text-muted-foreground")} />
-        </button>
-      </div>
+          {/* Scrim keeps the title and meta lines above AA on the lightest swatches. */}
+          <div
+            aria-hidden
+            className="absolute inset-0 bg-[linear-gradient(to_top,rgba(0,0,0,0.78)_0%,rgba(0,0,0,0.5)_42%,rgba(0,0,0,0.12)_78%,rgba(0,0,0,0.25)_100%)]"
+          />
+          <div className="absolute inset-x-3 top-3 flex items-center justify-between sm:inset-x-5 sm:top-5">
+            <Link
+              href="/home"
+              aria-label="Back to your scenes"
+              className="flex size-11 items-center justify-center rounded-full bg-black/55 backdrop-blur-md transition-colors hover:bg-black/70"
+            >
+              <ChevronLeft className="size-6" />
+            </Link>
+            <button
+              type="button"
+              onClick={star}
+              aria-pressed={favorite}
+              aria-label={favorite ? "Remove from favourites" : "Add to favourites"}
+              className="flex size-11 items-center justify-center rounded-full bg-black/55 backdrop-blur-md transition-colors hover:bg-black/70"
+            >
+              <Star className={cn("size-5", favorite ? "fill-amber text-amber" : "text-white")} />
+            </button>
+          </div>
+          {fadingInHere && (
+            <span className="relative mb-3 self-start rounded-full bg-white px-3 py-1 text-xs font-bold text-black">Transitioning…</span>
+          )}
+          <h1 className="relative text-[34px] font-bold leading-[1.05] tracking-[-0.02em] sm:text-[44px]">{scene.name}</h1>
+          <p className="relative mt-2 text-[14px] font-medium text-white/90">
+            {scene.isDefault ? "Every light" : `${plural(scene.lightCount, "light")}, ${plural(scene.groupCount, "group")}`}
+          </p>
+          <p className="relative text-[14px] text-white/90">Designed by {scene.designer}</p>
+        </div>
 
-      <div className="relative flex h-[190px] flex-col justify-end overflow-hidden rounded-[24px] p-5 text-white sm:h-[240px] sm:p-6" style={{ backgroundImage: scene.swatch }}>
-        <div aria-hidden className="absolute inset-0 bg-[radial-gradient(circle_at_75%_15%,rgba(255,255,255,0.28),transparent_55%),linear-gradient(to_top,rgba(0,0,0,0.55),transparent_70%)]" />
-        {fadingInHere && (
-          <span className="absolute left-5 top-5 rounded-full bg-amber-soft px-2.5 py-1 text-xs font-medium text-amber-foreground">Transitioning…</span>
+        {scene.description && !fade && <p className="text-[16px] leading-relaxed text-muted-foreground">{scene.description}</p>}
+
+        <BridgeErrorCard bridgeAddress={bridgeAddress} />
+
+        <TransitionControl value={seconds} onChange={changeSeconds} saveState={saveState} disabled={!!error} />
+
+        {fade && <FadeProgress fade={fade} />}
+        {message && (
+          <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-[14px] text-danger">
+            {message}
+          </p>
         )}
-        <h1 className="relative text-[28px] font-semibold leading-tight sm:text-[32px]">{scene.name}</h1>
-        <p className="relative mt-1 text-[13px] text-white/85">
-          {scene.isDefault ? "Every light" : `${plural(scene.lightCount, "light")}, ${plural(scene.groupCount, "group")}`}
-        </p>
-        <p className="relative text-[13px] text-white/85">Designed by {scene.designer}</p>
+
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <button
+            type="button"
+            disabled={!!error || busy !== null || fadingInHere}
+            onClick={() => send("on")}
+            className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-cta px-6 text-[17px] font-bold text-cta-foreground transition-[background-color,transform] duration-150 hover:bg-white active:scale-[0.98] disabled:bg-white/15 disabled:text-white/55 sm:flex-[2]"
+          >
+            <Power className="size-5" />
+            {busy === "on" || fadingInHere ? "Activating…" : "Activate scene"}
+          </button>
+          <button
+            type="button"
+            disabled={!!error || busy !== null}
+            onClick={() => send("off")}
+            className="flex h-14 items-center justify-center rounded-2xl bg-card px-6 text-[16px] font-semibold ring-1 ring-white/10 transition-colors hover:bg-card-raised disabled:opacity-45 sm:flex-1"
+          >
+            {busy === "off" ? "Turning off…" : "Turn scene off"}
+          </button>
+        </div>
       </div>
 
-      {scene.description && !fade && <p className="text-[15px] text-muted-foreground">{scene.description}</p>}
-
-      <BridgeErrorCard bridgeAddress={bridgeAddress} />
-
-      <TransitionControl value={seconds} onChange={changeSeconds} saveState={saveState} disabled={!!error} />
-
-      {fade && <FadeProgress fade={fade} />}
-      {message && (
-        <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">
-          {message}
-        </p>
-      )}
-
-      <div className="flex flex-col gap-3 pt-2 sm:flex-row">
-        <button
-          type="button"
-          disabled={!!error || busy !== null || fadingInHere}
-          onClick={() => send("on")}
-          className="flex h-[54px] items-center justify-center gap-2 rounded-2xl bg-primary px-6 sm:flex-1 text-[16px] font-medium text-primary-foreground transition-colors hover:bg-primary/85 disabled:bg-zinc-400"
-        >
-          <Power className="size-[18px]" />
-          {busy === "on" || fadingInHere ? "Activating…" : "Activate scene"}
-        </button>
-        <button
-          type="button"
-          disabled={!!error || busy !== null}
-          onClick={() => send("off")}
-          className="flex h-[54px] items-center justify-center rounded-2xl border border-border bg-background px-6 sm:flex-1 text-[16px] font-medium hover:bg-muted disabled:opacity-50"
-        >
-          {busy === "off" ? "Turning off…" : "Turn scene off"}
-        </button>
-      </div>
+      <LightPanel className="xl:sticky xl:top-24 xl:self-start" />
     </main>
   );
 }

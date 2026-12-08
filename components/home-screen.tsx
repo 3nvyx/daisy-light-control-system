@@ -1,13 +1,14 @@
 "use client";
 
-import { Moon, Search, Star, Sun } from "lucide-react";
+import { ChevronRight, Moon, Search, Star, Sun } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { activateScene, toggleFavorite } from "@/app/(client)/actions";
 import { useBridge } from "@/components/bridge-provider";
-import { BridgeErrorCard, BridgeStatusPill } from "@/components/bridge-status";
+import { BridgeErrorCard } from "@/components/bridge-status";
 import { FadeProgress, fadeIsRunning } from "@/components/fade-progress";
 import { useClientValue, useNow } from "@/components/hooks";
+import { LightPanel } from "@/components/light-panel";
 import type { SceneCard } from "@/lib/client-data";
 import { cn } from "@/lib/utils";
 
@@ -17,16 +18,14 @@ type Props = {
   scenes: SceneCard[];
 };
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-}
-
-const today = () => new Date().toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** P2 Home: bridge status, All On / All Off, assigned scenes (favourites first), search. */
-export function HomeScreen({ client, bridge, scenes }: Props) {
+// Keeps white text above 4.5:1 even on the near-white swatches (Focus, All On).
+// The name is 19 px bold (large text, 3:1); the light count sits in the darkest band (4.5:1).
+const SCRIM = "bg-[linear-gradient(to_top,rgba(0,0,0,0.72)_0%,rgba(0,0,0,0.6)_24%,rgba(0,0,0,0.42)_46%,rgba(0,0,0,0)_72%)]";
+
+/** P2 Home: bridge status, All On / All Off, live lights, favourites, scene tiles with search. */
+export function HomeScreen({ bridge, scenes }: Props) {
   const { error, current, run } = useBridge();
   const [favorites, setFavorites] = useState(() => new Map(scenes.map((s) => [s.sceneId, s.isFavorite])));
   const [query, setQuery] = useState("");
@@ -34,8 +33,6 @@ export function HomeScreen({ client, bridge, scenes }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const now = useNow(!!current.fade, 500);
   const fade = fadeIsRunning(current.fade, now) ? current.fade : null;
-  const hello = useClientValue(greeting, "Hello");
-  const date = useClientValue(today, "");
   const activeAt = useClientValue(
     () => (current.activatedAt ? new Date(current.activatedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : null),
     null,
@@ -47,6 +44,7 @@ export function HomeScreen({ client, bridge, scenes }: Props) {
   const list = scenes
     .filter((s) => !s.isDefault && (!q || s.name.toLowerCase().includes(q) || s.description?.toLowerCase().includes(q)))
     .sort((a, b) => Number(favorites.get(b.sceneId)) - Number(favorites.get(a.sceneId)) || a.name.localeCompare(b.name));
+  const favs = scenes.filter((s) => !s.isDefault && favorites.get(s.sceneId)).sort((a, b) => a.name.localeCompare(b.name));
 
   async function quickAction(scene: SceneCard) {
     setBusy(scene.sceneId);
@@ -69,139 +67,193 @@ export function HomeScreen({ client, bridge, scenes }: Props) {
     if (!ok) setFavorites((m) => new Map(m).set(sceneId, !next));
   }
 
+  const globalButton = (scene: SceneCard | undefined, label: string, busyLabel: string, Icon: typeof Sun) => {
+    if (!scene) return null;
+    const active = current.activeSceneId === scene.sceneId;
+    return (
+      <button
+        type="button"
+        disabled={busy !== null}
+        aria-pressed={active}
+        onClick={() => quickAction(scene)}
+        className={cn(
+          "flex h-12 items-center justify-center gap-2 rounded-[14px] text-[15px] font-bold transition-colors disabled:cursor-progress",
+          active ? "bg-cta text-cta-foreground" : "text-muted-foreground hover:bg-white/6 hover:text-foreground",
+        )}
+      >
+        <Icon className="size-[18px]" />
+        {busy === scene.sceneId ? busyLabel : label}
+      </button>
+    );
+  };
+
   return (
-    <main className="flex flex-col gap-[18px]">
-      <header>
-        <p className="h-4 text-[13px] font-medium text-muted-foreground">{date}</p>
-        <h1 className="mt-1 text-[26px] font-semibold tracking-[-0.01em] sm:text-[30px]">
-          {hello}, {client.firstName}
-        </h1>
+    <main className="flex flex-col gap-6 lg:gap-8">
+      <header className="flex flex-col gap-5">
+        <h1 className="sr-only">Your lights</h1>
+        {(allOn || allOff) && (
+          <div
+            role="group"
+            aria-label="All lights"
+            inert={!!error}
+            className={cn("grid grid-cols-2 gap-1 rounded-[20px] bg-card p-1.5 transition-opacity lg:w-[300px]", error && "opacity-45")}
+          >
+            {globalButton(allOff, "All Off", "Turning off…", Moon)}
+            {globalButton(allOn, "All On", "Turning on…", Sun)}
+          </div>
+        )}
       </header>
 
-      <BridgeStatusPill lightCount={bridge?.lightCount ?? 0} />
       <BridgeErrorCard bridgeAddress={bridge?.bridgeAddress} />
-      {fade && !error && <FadeProgress fade={fade} href={`/scenes/${fade.sceneId}`} />}
+      {/* All On / All Off show their fade on the live lights card, so no banner for them. */}
+      {fade && !error && !scenes.find((s) => s.sceneId === fade.sceneId)?.isDefault && (
+        <FadeProgress fade={fade} href={`/scenes/${fade.sceneId}`} />
+      )}
       {message && (
-        <p role="alert" className="rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger">
+        <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-[14px] text-danger">
           {message}
         </p>
       )}
 
-      <div inert={!!error} className={cn("flex flex-col gap-[18px] transition-opacity", error && "opacity-45")}>
-        <div className="grid grid-cols-2 gap-3">
-          {allOn && (
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={() => quickAction(allOn)}
-              className={cn(
-                "flex flex-col items-start gap-3.5 rounded-[22px] border border-border bg-background p-4 text-left transition-transform active:scale-[0.98]",
-                current.activeSceneId === allOn.sceneId && "border-2 border-amber",
-              )}
-            >
-              <span className="flex size-10 items-center justify-center rounded-full bg-amber-soft">
-                <Sun className="size-5 text-amber-foreground" />
-              </span>
-              <span>
-                <span className="block text-[17px] font-semibold">{busy === allOn.sceneId ? "Turning on…" : "All On"}</span>
-                <span className="block text-xs text-muted-foreground">Every light, full brightness</span>
-              </span>
-            </button>
-          )}
-          {allOff && (
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={() => quickAction(allOff)}
-              className={cn(
-                "flex flex-col items-start gap-3.5 rounded-[22px] bg-primary p-4 text-left text-primary-foreground transition-transform active:scale-[0.98]",
-                current.activeSceneId === allOff.sceneId && "ring-2 ring-amber ring-offset-2",
-              )}
-            >
-              <span className="flex size-10 items-center justify-center rounded-full bg-white/12">
-                <Moon className="size-5" />
-              </span>
-              <span>
-                <span className="block text-[17px] font-semibold">{busy === allOff.sceneId ? "Turning off…" : "All Off"}</span>
-                <span className="block text-xs opacity-70">Every light off</span>
-              </span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="flex flex-1 items-baseline gap-2">
-            <h2 className="flex-1 text-[18px] font-semibold sm:flex-none">Your scenes</h2>
-            <span className="text-[13px] text-muted-foreground">{plural(list.length, "scene")}</span>
-          </div>
-          <label className="relative sm:w-64">
-            <span className="sr-only">Search scenes</span>
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search scenes"
-              className="h-11 w-full rounded-2xl border border-border bg-background pl-10 pr-3 text-[15px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          </label>
-        </div>
-
-        <ul className="grid gap-3 xl:grid-cols-2">
-          {list.map((s) => {
-            const active = current.activeSceneId === s.sceneId;
-            const fadingThis = fade?.sceneId === s.sceneId;
-            const fav = favorites.get(s.sceneId);
-            return (
-              <li
-                key={s.sceneId}
-                className={cn(
-                  "relative flex items-center gap-3.5 rounded-[20px] border border-border bg-background py-3 pl-3 pr-2",
-                  active && "border-2 border-amber",
-                )}
-              >
-                <div className="size-14 shrink-0 rounded-2xl border border-border" style={{ backgroundImage: s.swatch }} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={`/scenes/${s.sceneId}`}
-                      className="truncate text-[16px] font-semibold after:absolute after:inset-0 after:rounded-[20px] focus-visible:outline-none"
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_340px] xl:gap-10">
+        <section
+          id="favourites"
+          aria-labelledby="favourites-title"
+          inert={!!error}
+          className={cn("min-w-0 scroll-mt-24 transition-opacity xl:col-start-1 xl:row-start-1", error && "opacity-45")}
+        >
+          <h2 id="favourites-title" className="text-[20px] font-bold tracking-[-0.01em]">
+            Favourites
+          </h2>
+          {favs.length > 0 ? (
+            <ul className="no-scrollbar -mx-4 mt-3 flex gap-2.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+              {favs.map((s) => {
+                const active = current.activeSceneId === s.sceneId;
+                return (
+                  <li key={s.sceneId} className="shrink-0">
+                    <button
+                      type="button"
+                      disabled={busy !== null}
+                      onClick={() => quickAction(s)}
+                      className={cn(
+                        "flex h-14 items-center gap-3 rounded-full py-2 pl-2 pr-5 text-left transition-[background-color,transform] duration-150 active:scale-[0.97] disabled:cursor-progress",
+                        active ? "bg-white/14 ring-2 ring-white" : "bg-card hover:bg-card-raised",
+                      )}
                     >
-                      {s.name}
-                    </Link>
-                    {active && (
-                      <span
-                        className={cn(
-                          "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-                          fadingThis ? "bg-amber-soft text-amber-foreground" : "bg-success-soft text-success-foreground",
-                        )}
-                      >
-                        {fadingThis ? "Fading…" : "Active"}
+                      <span aria-hidden className="size-10 shrink-0 rounded-full ring-1 ring-white/15" style={{ backgroundImage: s.swatch }} />
+                      <span className="min-w-0">
+                        <span className="sr-only">Activate </span>
+                        <span className="block max-w-[11rem] truncate text-[15px] font-bold leading-tight">{s.name}</span>
+                        <span className="block text-[12px] leading-tight text-muted-foreground">
+                          {busy === s.sceneId ? "Sending…" : active ? (activeAt ? `Active since ${activeAt}` : "Active") : plural(s.lightCount, "light")}
+                        </span>
                       </span>
-                    )}
-                  </div>
-                  <p className="truncate text-[13px] text-muted-foreground">
-                    {active && activeAt ? `Active since ${activeAt}` : `${plural(s.lightCount, "light")}, ${plural(s.groupCount, "group")}`}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => star(s.sceneId)}
-                  aria-pressed={fav}
-                  aria-label={fav ? `Remove ${s.name} from favourites` : `Add ${s.name} to favourites`}
-                  className="relative z-10 flex size-11 shrink-0 items-center justify-center rounded-xl hover:bg-muted"
-                >
-                  <Star className={cn("size-5", fav ? "fill-amber text-amber" : "text-muted-foreground")} />
-                </button>
-              </li>
-            );
-          })}
-          {list.length === 0 && (
-            <li className="rounded-[20px] border border-dashed border-border p-6 text-center text-sm text-muted-foreground xl:col-span-2">
-              {q ? `No scenes match “${query}”.` : "Your designer hasn't assigned any scenes yet."}
-            </li>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-2 text-[14px] text-muted-foreground">Tap the star on a scene to pin it here.</p>
           )}
-        </ul>
+        </section>
+
+        <LightPanel
+          className="xl:sticky xl:top-24 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:self-start"
+          power={
+            allOn && allOff
+              ? { busy: busy !== null, onToggle: (turnOn) => quickAction(turnOn ? allOn : allOff) }
+              : undefined
+          }
+        />
+
+        <section
+          id="scenes"
+          aria-labelledby="scenes-title"
+          inert={!!error}
+          className={cn("min-w-0 scroll-mt-24 transition-opacity xl:col-start-1 xl:row-start-2", error && "opacity-45")}
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="flex flex-1 items-baseline gap-2.5">
+              <h2 id="scenes-title" className="text-[20px] font-bold tracking-[-0.01em]">
+                Scenes
+              </h2>
+              <span className="text-[14px] text-muted-foreground">{plural(list.length, "scene")}</span>
+            </div>
+            <label className="relative sm:w-64">
+              <span className="sr-only">Search scenes</span>
+              <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search scenes"
+                className="h-11 w-full rounded-full bg-card pl-11 pr-4 text-[15px] ring-1 ring-white/[0.08] placeholder:text-muted-foreground"
+              />
+            </label>
+          </div>
+
+          <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            {list.map((s) => {
+              const active = current.activeSceneId === s.sceneId;
+              const fadingThis = fade?.sceneId === s.sceneId;
+              const fav = favorites.get(s.sceneId);
+              const sending = busy === s.sceneId;
+              return (
+                <li key={s.sceneId} className="relative">
+                  <button
+                    type="button"
+                    disabled={busy !== null}
+                    onClick={() => quickAction(s)}
+                    style={{ backgroundImage: s.swatch }}
+                    className={cn(
+                      "relative flex aspect-[4/5] w-full flex-col justify-end overflow-hidden rounded-[24px] p-4 text-left text-white transition-transform duration-150 ease-out active:scale-[0.97] disabled:cursor-progress sm:aspect-[4/3]",
+                      active && "ring-2 ring-white ring-offset-[3px] ring-offset-background",
+                    )}
+                  >
+                    <span aria-hidden className={cn("absolute inset-0", SCRIM)} />
+                    <span className="sr-only">Activate </span>
+                    <span className="relative line-clamp-2 pr-10 text-[19px] font-bold leading-[1.15] tracking-[-0.01em] [overflow-wrap:anywhere]">{s.name}</span>
+                    <span className="relative mt-0.5 block truncate pr-10 text-[13px] font-medium text-white">{plural(s.lightCount, "light")}</span>
+                    {active && activeAt && <span className="sr-only">, active since {activeAt}</span>}
+                  </button>
+                  {(active || sending) && (
+                    <span
+                      className="pointer-events-none absolute left-3 top-3 rounded-full bg-white px-2.5 py-1 text-[12px] font-bold text-black"
+                    >
+                      {sending ? "Sending…" : fadingThis ? "Fading in" : "Active"}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => star(s.sceneId)}
+                    aria-pressed={fav}
+                    aria-label={fav ? `Remove ${s.name} from favourites` : `Add ${s.name} to favourites`}
+                    className="group absolute right-1.5 top-1.5 flex size-11 items-center justify-center rounded-full"
+                  >
+                    <span className="flex size-9 items-center justify-center rounded-full bg-black/60 backdrop-blur-sm transition-colors group-hover:bg-black/75">
+                      <Star className={cn("size-[18px]", fav ? "fill-amber text-amber" : "text-white")} />
+                    </span>
+                  </button>
+                  <Link
+                    href={`/scenes/${s.sceneId}`}
+                    aria-label={`${s.name} details`}
+                    className="group absolute bottom-1.5 right-1.5 flex size-11 items-center justify-center rounded-full"
+                  >
+                    <span className="flex size-9 items-center justify-center rounded-full bg-black/60 backdrop-blur-sm transition-colors group-hover:bg-black/75">
+                      <ChevronRight className="size-5 text-white" />
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+            {list.length === 0 && (
+              <li className="col-span-full rounded-[24px] border border-dashed border-white/15 p-8 text-center text-[14px] text-muted-foreground">
+                {q ? `No scenes match “${query}”.` : "Your designer hasn't assigned any scenes yet."}
+              </li>
+            )}
+          </ul>
+        </section>
       </div>
     </main>
   );

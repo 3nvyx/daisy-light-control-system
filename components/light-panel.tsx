@@ -1,6 +1,6 @@
 "use client";
 
-import { Lamp, TriangleAlert } from "lucide-react";
+import { Sofa, TriangleAlert } from "lucide-react";
 import { useBridge } from "@/components/bridge-provider";
 import { useClockUntil } from "@/components/hooks";
 import { lightAt } from "@/lib/bridge/fade";
@@ -64,7 +64,7 @@ export function LightPanel({ className, power }: { className?: string; power?: R
               anyOn ? "bg-white/90 text-black" : "bg-white/10 text-white/70",
             )}
           >
-            <Lamp className="size-5" />
+            <Sofa className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[19px] font-bold leading-tight">Living room</p>
