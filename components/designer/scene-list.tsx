@@ -214,11 +214,6 @@ export function SceneList({ scenes, clients }: { scenes: DesignerSceneSummary[];
               </li>
             )}
           </ul>
-
-          <p className="flex items-start gap-2 text-[13px] text-muted-foreground">
-            <Lock aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-            Unlock a scene before editing it.
-          </p>
         </>
       ) : (
         <section className="flex flex-col items-center gap-4 rounded-[24px] border border-dashed border-white/15 px-6 py-12 text-center">
