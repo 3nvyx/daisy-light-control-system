@@ -28,9 +28,9 @@ export type BridgeSnapshot = { seq: number; lights: Record<string, LightSnapshot
 
 export type BridgeMode = "connecting" | "live" | "simulated";
 
-/** One way of reaching the lights. Both implementations emit the contract's `state` shape. */
+/** One way of reaching the lights. Every implementation emits the contract's `state` shape. */
 export interface Bridge {
-  readonly kind: "mqtt" | "simulated";
+  readonly kind: "mqtt" | "local" | "simulated";
   send(ops: HueOp[]): Promise<void>;
   onSnapshot(cb: (snapshot: BridgeSnapshot, meta: { retained: boolean }) => void): () => void;
   close(): void;

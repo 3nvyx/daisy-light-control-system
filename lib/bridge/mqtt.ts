@@ -1,7 +1,8 @@
 // MqttHueBridge: talks to the ESP32 bridge through the cloud MQTT relay (browser, wss://).
 // Import only from client code.
 import mqtt, { type MqttClient } from "mqtt";
-import type { Bridge, BridgeSnapshot, HueOp, LightSnapshot, LightState } from "./types";
+import { normalizeStatePayload } from "./snapshot";
+import type { Bridge, BridgeSnapshot, HueOp } from "./types";
 
 export type MqttConfig = { url: string; username: string; password: string; bridgeId: string; protocolVersion: 4 | 5 };
 
@@ -17,25 +18,6 @@ export function mqttConfigFromEnv(): MqttConfig | null {
     bridgeId: process.env.NEXT_PUBLIC_BRIDGE_ID || "daisy-demo-01",
     protocolVersion: process.env.NEXT_PUBLIC_MQTT_PROTOCOL_VERSION === "5" ? 5 : 4,
   };
-}
-
-type RawLight = { name?: string; type?: string; state?: LightState; target?: LightState; fadeRemainingMs?: number };
-
-function normalize(payload: { seq?: number; lights?: Record<string, RawLight> }, at: number): BridgeSnapshot {
-  const lights: Record<string, LightSnapshot> = {};
-  for (const [id, l] of Object.entries(payload.lights ?? {})) {
-    if (!l?.state) continue;
-    lights[id] = {
-      id,
-      name: l.name ?? `Light ${id}`,
-      type: l.type ?? "Dimmable light",
-      state: l.state,
-      target: l.target ?? l.state,
-      fadeRemainingMs: Math.max(0, l.fadeRemainingMs ?? 0),
-      at,
-    };
-  }
-  return { seq: payload.seq ?? 0, lights };
 }
 
 export class MqttHueBridge implements Bridge {
@@ -70,7 +52,7 @@ export class MqttHueBridge implements Bridge {
         for (const cb of this.statusListeners) cb(text.replace(/"/g, "").trim());
       } else if (topic === this.topics.state) {
         try {
-          const snap = normalize(JSON.parse(text), Date.now());
+          const snap = normalizeStatePayload(JSON.parse(text), Date.now());
           for (const cb of this.snapshotListeners) cb(snap, { retained: Boolean(packet.retain) });
         } catch {
           // ignore malformed state

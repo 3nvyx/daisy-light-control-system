@@ -13,7 +13,7 @@ type Internals = {
   sim: SimulatedBridge;
   liveSnapshot: BridgeSnapshot | null;
   lastHeartbeat: number;
-  mqtt: { send: (ops: HueOp[]) => Promise<void> };
+  live: { send: (ops: HueOp[]) => Promise<void> };
   evaluate(): void;
 };
 
@@ -39,7 +39,7 @@ test("a stale heartbeat falls back to simulated and keeps the last live state", 
 
 test("a failed live send falls back without an error and still applies the ops", async () => {
   const { c, i } = goLive();
-  i.mqtt.send = async () => {
+  i.live.send = async () => {
     throw new Error("Not connected");
   };
   await c.send([{ path: "/lights/1/state", body: { on: true, bri: 254, transitiontime: 0 } }]);

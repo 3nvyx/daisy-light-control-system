@@ -29,40 +29,11 @@ static uint32_t lastAttemptMs = 0;
 static uint32_t backoffMs = MQTT_BACKOFF_MIN_MS;
 static bool attemptedOnce = false;
 
-static const size_t MAX_OPS = 16;
-
 // ---- state payload ----------------------------------------------------------------
 
 static void publishState() {
-  LightSnapshot snaps[LIGHT_COUNT];
-  lights_snapshot(snaps);
-
   JsonDocument doc;
-  doc["bridgeId"] = BRIDGE_ID;
-  doc["uptimeMs"] = millis();
-  doc["seq"] = ++seq;
-  JsonObject lightsObj = doc["lights"].to<JsonObject>();
-  for (const LightSnapshot &s : snaps) {
-    JsonObject o = lightsObj[String(s.id)].to<JsonObject>();
-    o["name"] = s.name;
-    o["type"] = s.type;
-    JsonObject st = o["state"].to<JsonObject>();
-    st["on"] = s.state.on;
-    st["bri"] = s.state.bri;
-    if (s.isColor) {
-      st["hue"] = s.state.hue;
-      st["sat"] = s.state.sat;
-    }
-    st["reachable"] = true;
-    JsonObject tg = o["target"].to<JsonObject>();
-    tg["on"] = s.target.on;
-    tg["bri"] = s.target.bri;
-    if (s.isColor) {
-      tg["hue"] = s.target.hue;
-      tg["sat"] = s.target.sat;
-    }
-    o["fadeRemainingMs"] = s.fadeRemainingMs;
-  }
+  hue_stateJson(doc.to<JsonObject>(), ++seq);
 
   static char buf[MQTT_BUFFER_SIZE - 128];
   size_t len = serializeJson(doc, buf, sizeof(buf));
@@ -74,27 +45,6 @@ static void publishState() {
 
 // ---- cmd handling -------------------------------------------------------------------
 
-// "/lights/3/state" -> 3, "/groups/0/action" -> 0, anything else -> -1.
-static int lightIdFromPath(const String &path) {
-  if (path == "/groups/0/action") return 0;
-  if (path.startsWith("/lights/") && path.endsWith("/state")) {
-    String middle = path.substring(8, path.length() - 6);
-    if (middle.length() == 0 || middle.length() > 3) return -1;
-    for (char c : middle) {
-      if (!isdigit((unsigned char)c)) return -1;
-    }
-    int id = middle.toInt();
-    return lights_isValidId(id) ? id : -1;
-  }
-  return -1;
-}
-
-static void addAckError(JsonArray errors, const String &path, const String &description) {
-  JsonObject e = errors.add<JsonObject>();
-  e["path"] = path;
-  e["description"] = description;
-}
-
 static void handleCommand(const uint8_t *payload, size_t len) {
   JsonDocument cmd;
   // Passing a const pointer makes ArduinoJson copy the strings, so the MQTT
@@ -105,34 +55,14 @@ static void handleCommand(const uint8_t *payload, size_t len) {
   ack["id"] = cmd["id"];
   JsonArray errors = ack["errors"].to<JsonArray>();
 
-  LightOp ops[MAX_OPS];
   size_t opCount = 0;
-
-  if (err || !cmd["ops"].is<JsonArray>()) {
-    addAckError(errors, "", err ? String("invalid JSON: ") + err.c_str() : String("missing ops array"));
-  } else if (cmd["ops"].size() > MAX_OPS) {
-    // Reject the whole batch rather than apply part of a scene.
-    addAckError(errors, "", "too many ops in one batch (max 16)");
+  if (err) {
+    JsonObject e = errors.add<JsonObject>();
+    e["path"] = "";
+    e["description"] = String("invalid JSON: ") + err.c_str();
   } else {
-    for (JsonVariantConst op : cmd["ops"].as<JsonArrayConst>()) {
-      String path = op["path"] | "";
-      int id = lightIdFromPath(path);
-      if (id < 0) {
-        addAckError(errors, path, "unsupported path (use /lights/<1-5>/state or /groups/0/action)");
-        continue;
-      }
-      JsonDocument resultsDoc;
-      JsonArray results = resultsDoc.to<JsonArray>();
-      LightCommand lc;
-      bool ok = hue_parseStateBody(op["body"], path, lc, results);
-      for (JsonObject r : results) {
-        if (r["error"].is<JsonObject>()) addAckError(errors, path, r["error"]["description"].as<String>());
-      }
-      if (ok) ops[opCount++] = {(uint8_t)id, lc};
-    }
+    opCount = hue_applyOps(cmd["ops"], errors);  // every fade in the batch starts together
   }
-
-  lights_applyBatch(ops, opCount);  // every fade in the batch starts together
   ack["ok"] = errors.size() == 0;
 
   pendingAck = "";

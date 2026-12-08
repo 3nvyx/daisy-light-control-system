@@ -31,6 +31,12 @@
 #define MQTT_CA MQTT_CA_DIGICERT_G2
 #endif
 
+// Wi-Fi is optional: with no real SSID in secrets.h the bridge runs in USB-only
+// mode (Hue API over the USB cable, see src/serial_api.h) and skips Wi-Fi entirely.
+inline bool wifiConfigured() {
+  return WIFI_SSID[0] != '\0' && strcmp(WIFI_SSID, "your-hotspot-name") != 0;
+}
+
 // RGB LED wiring: common cathode (default, common leg to GND) or
 // common anode (common leg to 3.3 V). Set with -DRGB_COMMON_ANODE=1 in platformio.ini.
 #ifndef RGB_COMMON_ANODE
@@ -76,3 +82,4 @@
 #define MQTT_BACKOFF_MAX_MS      30000
 
 #define MDNS_HOSTNAME "daisy-bridge"     // -> http://daisy-bridge.local
+#define SERIAL_RX_BUFFER_SIZE    8192    // USB API requests arrive here

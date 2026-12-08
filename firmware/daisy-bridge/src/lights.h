@@ -75,5 +75,8 @@ void lights_snapshot(LightSnapshot out[LIGHT_COUNT]);
 // True for a valid light ID (1..5).
 bool lights_isValidId(int id);
 
+// How many batches have been applied since boot (any source).
+uint32_t lights_batchCount();
+
 // Returns true once each time the last running fade has finished.
 bool lights_takeFadesFinished();
