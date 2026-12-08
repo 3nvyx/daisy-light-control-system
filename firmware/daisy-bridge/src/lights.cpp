@@ -195,7 +195,12 @@ static void tick() {
     L.lastOutput = v;
     if (D.isColor) {
       float r, g, b;
+#if SINGLE_COLOR_LEDS
+      r = v;
+      g = b = 0;
+#else
       hsvToRgb(p.hue / 65536.0f, p.sat / 254.0f, v, r, g, b);
+#endif
       writeRgbPin(D.pins[0], r);
       writeRgbPin(D.pins[1], g);
       writeRgbPin(D.pins[2], b);
