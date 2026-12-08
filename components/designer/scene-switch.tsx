@@ -55,6 +55,14 @@ function subscribe(cb: () => void) {
   };
 }
 
+/** All On or All Off replaced whatever was on these bridges: no scene's switch is on there any more. */
+export function forgetSceneOn(addresses: string[]) {
+  const gone = new Set(addresses);
+  const current = Object.entries(read());
+  const next = current.filter(([address]) => !gone.has(address));
+  if (next.length < current.length) write(Object.fromEntries(next));
+}
+
 const useOnByBridge = () => useSyncExternalStore(subscribe, read, () => EMPTY);
 
 /**

@@ -47,7 +47,7 @@ export function buildSceneOps(resolved: ResolvedLight[], transitionSec: number, 
   return buildStackOps([resolved], transitionSec, colorLightIds);
 }
 
-/** Lights every scene in the stack at once, bottom to top (All On). */
+/** Lights every scene in the stack at once, bottom to top. */
 export function buildStackOps(layers: ResolvedLight[][], transitionSec: number, colorLightIds: ReadonlySet<string> = COLOR_LIGHT_IDS): HueOp[] {
   const transitiontime = secondsToTransitionTime(transitionSec);
   return [...composeStack(layers).values()]
