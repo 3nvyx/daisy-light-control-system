@@ -211,9 +211,12 @@ export function AppShell({
   children,
   links,
   homeHref = "/home",
+  status,
 }: {
   account: Account | null;
   children: React.ReactNode;
+  /** Shown at the right of the bar (the client's Hue Bridge status). */
+  status?: React.ReactNode;
   /** Page links for the menu drawer. The client app has none. */
   links?: ShellLink[];
   /** Where the logo goes. */
@@ -241,6 +244,7 @@ export function AppShell({
             <Link href={homeHref} aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
               <DaisyLogo />
             </Link>
+            {status && <div className="ml-auto">{status}</div>}
           </div>
         </div>
       </header>

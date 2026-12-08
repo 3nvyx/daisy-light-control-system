@@ -73,6 +73,28 @@ export function BridgeStatusChip({ lightCount, className }: { lightCount?: numbe
   return <StatusPill status={status} onRetry={error ? retry : undefined} className={className} />;
 }
 
+/**
+ * Client header chip: "Hue Bridge" plus its live state (Connected, Simulated, Unreachable, Connecting).
+ * No Reconnect here: every client screen shows BridgeErrorCard with Try again when the bridge is down.
+ */
+export function HeaderBridgeStatus({ lightCount }: { lightCount?: number }) {
+  const { label, detail, tone, dot } = useBridgeStatus(lightCount);
+  return (
+    <div
+      role="status"
+      title={detail}
+      className={cn("inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-3 text-[13px] font-semibold", tone)}
+    >
+      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} />
+      <span aria-hidden>
+        <span className="max-[359px]:hidden">Hue Bridge </span>
+        <span className="font-medium opacity-90">{label}</span>
+      </span>
+      <span className="sr-only">{detail}</span>
+    </div>
+  );
+}
+
 /** P5: bridge unreachable or a Hue command failed. No auto-retry; "Try again" reconnects. */
 export function BridgeErrorCard({ bridgeAddress }: { bridgeAddress?: string }) {
   const { error, retry } = useBridge();

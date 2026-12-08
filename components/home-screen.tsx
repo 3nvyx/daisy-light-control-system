@@ -162,7 +162,8 @@ export function HomeScreen({ bridge, scenes }: Props) {
           <h2 id="scenes-title" className="mr-auto text-[22px] font-bold tracking-[-0.01em]">
             Scenes
           </h2>
-          {(allOn || allOff) && (
+          {/* All On / All Off only mean something once the designer has assigned a scene. */}
+          {ordered.length > 0 && (allOn || allOff) && (
             <div role="group" aria-label="All lights" className="flex gap-1.5">
               {allButton(allOn, "All On", Sun)}
               {allButton(allOff, "All Off", Moon)}
