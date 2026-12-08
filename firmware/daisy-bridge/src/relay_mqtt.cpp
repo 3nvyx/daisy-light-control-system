@@ -154,6 +154,8 @@ void relay_loop() {
   if (!configured) return;
   if (WiFi.status() != WL_CONNECTED) {
     wifiUpSinceMs = 0;
+    attemptedOnce = false;  // Wi-Fi is back: try the broker at once, not after the old backoff
+    backoffMs = MQTT_BACKOFF_MIN_MS;
     return;
   }
   uint32_t now = millis();

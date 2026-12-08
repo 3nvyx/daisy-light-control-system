@@ -20,11 +20,11 @@ Nothing in the UI changed. `useBridge()` only gained a `transport` field (`"loca
 
 ## Not ready yet: control without a laptop
 
-Right now the board only works while it's plugged into a laptop running `hue_usb.py`. Three things are missing:
+Right now the board only works while it's plugged into a laptop running `hue_usb.py`. Two things are missing (the third is now built):
 
 1. **The board isn't on a network.** There's no `firmware/daisy-bridge/include/secrets.h` (it's gitignored), so the firmware builds with placeholder Wi-Fi and broker settings. The board reports `ipaddress: 0.0.0.0`.
 2. **The web app has no broker settings.** The `NEXT_PUBLIC_MQTT_*` values aren't set locally. Check Vercel too.
-3. **No server API exists.** The Next.js server never talks to the board. `activateScene` / `deactivateScene` in `app/(client)/actions.ts` only work out the commands. The browser then sends them to the board through the cloud broker (EMQX, over MQTT). Calling the server with `curl` can't turn a light on.
+3. **Done: a server API.** `/api/lights` sends commands from the server to the board, with an API key. See [light-api.md](light-api.md). It still needs gaps 1 and 2 fixed to work from anywhere. The website itself still sends its commands from the browser.
 
 ### How a teammate could control the lights
 
@@ -32,7 +32,7 @@ Right now the board only works while it's plugged into a laptop running `hue_usb
 |---|---|---|
 | A. Use the website | Anywhere | Built. Needs gaps 1 and 2 fixed |
 | B. Call the board directly | Same Wi-Fi as the board | Built. Needs only Wi-Fi in `secrets.h` |
-| C. Call an API on our server | Anywhere | Not built. Needs a server endpoint that sends commands to the broker, plus auth |
+| C. Call an API on our server ([light-api.md](light-api.md)) | Anywhere | Built. Needs gaps 1 and 2 fixed, and an API key |
 
 ### Getting the board off the laptop (fixes gaps 1 and 2)
 
@@ -92,5 +92,4 @@ Lights `1` and `2` are colour lights (Pendant L and R); `3` to `5` are white. Hu
 
 ## Open decisions
 
-- Do we build way C, a server endpoint teammates can call from anywhere? It needs a server-side MQTT client, a broker login for the server, and auth (session or API key).
 - Do we add a live/offline indicator to the new UI?

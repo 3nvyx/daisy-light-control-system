@@ -23,6 +23,7 @@
 
 static bool wifiWasConnected = false;
 static uint32_t lastWifiHintMs = 0;
+static uint32_t lastWifiAttemptMs = 0;
 
 static void startWifi() {
   WiFi.mode(WIFI_STA);  // always: the web server needs the network stack to exist
@@ -34,6 +35,7 @@ static void startWifi() {
   WiFi.setSleep(false);  // faster replies; the board is USB-powered anyway
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  lastWifiAttemptMs = millis();
   Serial.printf("[wifi] connecting to \"%s\" ...\n", WIFI_SSID);
 }
 
@@ -59,6 +61,16 @@ static void checkWifi() {
   } else if (!connected && millis() - lastWifiHintMs > 10000) {
     lastWifiHintMs = millis();
     Serial.printf("[wifi] still connecting to \"%s\" (2.4 GHz networks only!)\n", WIFI_SSID);
+  }
+  // Auto-reconnect can give up (e.g. the phone's hotspot was off at power-on), and on a
+  // power bank nobody is there to press reset. So start over every WIFI_RETRY_MS.
+  if (connected) {
+    lastWifiAttemptMs = millis();
+  } else if (millis() - lastWifiAttemptMs > WIFI_RETRY_MS) {
+    lastWifiAttemptMs = millis();
+    Serial.println("[wifi] retrying from scratch");
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   }
   wifiWasConnected = connected;
 }

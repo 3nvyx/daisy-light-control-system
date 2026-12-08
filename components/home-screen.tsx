@@ -191,7 +191,7 @@ export function HomeScreen({ bridge, scenes }: Props) {
             return (
               <li key={s.sceneId} className="relative">
                 <Link
-                  href={`/scenes/${s.sceneId}`}
+                  href={`/scenes/${encodeURIComponent(s.slug)}`}
                   style={{ backgroundImage: s.swatch }}
                   className="relative flex aspect-[4/5] w-full flex-col justify-end overflow-hidden rounded-[24px] p-4 text-white transition-transform duration-150 ease-out active:scale-[0.98] sm:aspect-[4/3]"
                 >

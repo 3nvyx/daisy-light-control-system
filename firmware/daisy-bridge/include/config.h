@@ -43,6 +43,12 @@ inline bool wifiConfigured() {
 #define RGB_COMMON_ANODE 0
 #endif
 
+// Set to 1 in secrets.h if lights 1 and 2 are ordinary one-colour LEDs instead of RGB LEDs.
+// They then go on their R pins (16 and 25) and follow brightness only; colour is ignored.
+#ifndef SINGLE_COLOR_LEDS
+#define SINGLE_COLOR_LEDS 0
+#endif
+
 // ---- Pins (ESP32-WROOM-32 DevKit, 30- or 38-pin) ----------------------------
 // Avoided on purpose: 0/2/12/15 (boot strapping), 6-11 (flash), 34-39 (input only).
 // Each RGB LED uses three neighbouring pins on ONE side of the board, so no wire
@@ -78,6 +84,7 @@ inline bool wifiConfigured() {
 #define STATE_HEARTBEAT_MS       2000    // MQTT state publish interval
 #define DISPLAY_REFRESH_MS       150     // ~7 Hz
 #define MQTT_BUFFER_SIZE         4096
+#define WIFI_RETRY_MS            20000   // restart a stuck Wi-Fi connection
 #define MQTT_BACKOFF_MIN_MS      1000
 #define MQTT_BACKOFF_MAX_MS      30000
 
