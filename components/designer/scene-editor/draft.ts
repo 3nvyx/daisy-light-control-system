@@ -1,6 +1,6 @@
 // Pure helpers for the scene editor's draft: comparing, validating, naming.
 import { NEAR_WHITE } from "@/lib/bridge/lights";
-import { LIMITS, type DraftGroup, type DraftLoad, type SceneDraft, type SceneForEditor } from "@/lib/designer/types";
+import { LIMITS, lightKey, type DraftGroup, type DraftLoad, type SceneDraft, type SceneForEditor } from "@/lib/designer/types";
 
 export const toDraft = (s: SceneForEditor | SceneDraft): SceneDraft => ({
   name: s.name,
@@ -9,15 +9,21 @@ export const toDraft = (s: SceneForEditor | SceneDraft): SceneDraft => ({
   loads: s.loads.map((l) => ({ ...l })),
 });
 
-/** What saving would write: trimmed text, loads in light order. Used to decide "unsaved changes". */
+/** A load's light key (bridge address + HueDeviceID): how the editor identifies a light everywhere. */
+export const loadKey = (l: Pick<DraftLoad, "bridgeAddress" | "hueDeviceId">) => lightKey(l.bridgeAddress, l.hueDeviceId);
+
+const byKey = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true });
+
+/** What saving would write: trimmed text, loads in light-key order. Used to decide "unsaved changes". */
 function canonical(d: SceneDraft) {
   return JSON.stringify({
     name: d.name.trim(),
     description: d.description.trim(),
     groups: d.groups.map((g) => [g.key, g.name.trim(), g.color.toUpperCase(), g.brightness]),
-    loads: [...d.loads]
-      .sort((a, b) => a.hueDeviceId.localeCompare(b.hueDeviceId, undefined, { numeric: true }))
-      .map((l) => [l.hueDeviceId, l.groupKey, l.isOn, l.color?.toUpperCase() ?? null, l.brightness]),
+    loads: d.loads
+      .map((l) => ({ k: loadKey(l), l }))
+      .sort((a, b) => byKey(a.k, b.k))
+      .map(({ k, l }) => [k, l.groupKey, l.isOn, l.color?.toUpperCase() ?? null, l.brightness]),
   });
 }
 
@@ -72,7 +78,8 @@ export function newGroup(name: string, color: string, brightness: number): Draft
   return { key: newGroupKey(), name, color: color.toUpperCase(), brightness };
 }
 
-export const newLoad = (hueDeviceId: string, groupKey: string | null = null): DraftLoad => ({
+export const newLoad = (bridgeAddress: string, hueDeviceId: string, groupKey: string | null = null): DraftLoad => ({
+  bridgeAddress,
   hueDeviceId,
   groupKey,
   isOn: true,

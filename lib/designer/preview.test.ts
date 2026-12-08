@@ -1,20 +1,29 @@
 // Run: npm test   (node --test via tsx)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { blinkSteps, draftLightOp, draftOps, resolveDraft, restoreOp } from "./preview";
-import type { DesignerLight, DraftLoad, SceneDraft } from "./types";
+import { blinkSteps, draftLightOp, draftOpsByBridge, resolveDraft, restoreOp } from "./preview";
+import { lightKey, type DesignerLight, type DraftLoad, type SceneDraft } from "./types";
+
+const A = "10.0.0.2";
+const B = "10.0.0.3";
+const light = (bridgeAddress: string, hueDeviceId: string, name: string, supportsColor: boolean): DesignerLight => ({
+  key: lightKey(bridgeAddress, hueDeviceId), bridgeAddress, bridgeName: `Bridge ${bridgeAddress}`, hueDeviceId, name, supportsColor,
+});
 
 const LIGHTS: DesignerLight[] = [
-  { hueDeviceId: "1", name: "Pendant L", supportsColor: true },
-  { hueDeviceId: "2", name: "Pendant R", supportsColor: true },
-  { hueDeviceId: "3", name: "Cove 1", supportsColor: false },
-  { hueDeviceId: "4", name: "Cove 2", supportsColor: false },
-  { hueDeviceId: "5", name: "Desk", supportsColor: false },
+  light(A, "1", "Pendant L", true),
+  light(A, "2", "Pendant R", true),
+  light(A, "3", "Cove 1", false),
+  light(A, "4", "Cove 2", false),
+  light(A, "5", "Desk", false),
 ];
 
 const load = (id: string, p: Partial<DraftLoad> = {}): DraftLoad => ({
-  hueDeviceId: id, groupKey: null, isOn: true, color: null, brightness: null, ...p,
+  bridgeAddress: A, hueDeviceId: id, groupKey: null, isOn: true, color: null, brightness: null, ...p,
 });
+
+/** One-bridge helper: the ops for bridge A. */
+const draftOps = (d: SceneDraft, lights: DesignerLight[]) => draftOpsByBridge(d, lights).get(A) ?? [];
 
 const draft = (loads: DraftLoad[]): SceneDraft => ({
   name: "Test",
@@ -73,8 +82,37 @@ test("resolveDraft: a group key that no longer exists inherits nothing", () => {
 
 test("draftLightOp: one light's preview op", () => {
   const d = draft([load("1", { groupKey: "g1" })]);
-  assert.deepEqual(draftLightOp(d, LIGHTS, "1").body, { on: true, bri: 203, transitiontime: 0, hue: 0, sat: 254 });
-  assert.deepEqual(draftLightOp(d, LIGHTS, "5").body, { on: false, transitiontime: 0 });
+  assert.deepEqual(draftLightOp(d, LIGHTS, lightKey(A, "1")).body, { on: true, bri: 203, transitiontime: 0, hue: 0, sat: 254 });
+  assert.deepEqual(draftLightOp(d, LIGHTS, lightKey(A, "5")).body, { on: false, transitiontime: 0 });
+});
+
+test("draftOpsByBridge: two bridges sharing HueDeviceID 1 get their own ops", () => {
+  const lights = [...LIGHTS.slice(0, 2), light(B, "1", "Wall wash", true), light(B, "2", "Floor", false)];
+  const d = draft([
+    load("1", { groupKey: "g1" }), // bridge A light 1: the group's red at 80 %
+    load("1", { bridgeAddress: B, color: "#0000FF", brightness: 50 }), // bridge B light 1: blue at 50 %
+  ]);
+  const ops = draftOpsByBridge(d, lights);
+  assert.deepEqual([...ops.keys()], [A, B]);
+  assert.deepEqual(ops.get(A), [
+    { path: "/lights/1/state", body: { on: true, bri: 203, transitiontime: 0, hue: 0, sat: 254 } },
+    { path: "/lights/2/state", body: { on: false, transitiontime: 0 } },
+  ]);
+  assert.deepEqual(ops.get(B), [
+    { path: "/lights/1/state", body: { on: true, bri: 127, transitiontime: 0, hue: 43690, sat: 254 } },
+    { path: "/lights/2/state", body: { on: false, transitiontime: 0 } },
+  ]);
+  assert.deepEqual(draftLightOp(d, lights, lightKey(B, "1")), ops.get(B)?.[0]);
+  assert.deepEqual(draftLightOp(d, lights, lightKey(A, "1")), ops.get(A)?.[0]);
+});
+
+test("draftOpsByBridge: colour support is per bridge, not per id", () => {
+  // Light 1 is a colour light on A and white-only on B.
+  const lights = [light(A, "1", "Pendant", true), light(B, "1", "Cove", false)];
+  const d = draft([load("1", { color: "#FF0000" }), load("1", { bridgeAddress: B, color: "#FF0000" })]);
+  const ops = draftOpsByBridge(d, lights);
+  assert.deepEqual(ops.get(A)?.[0].body, { on: true, bri: 254, transitiontime: 0, hue: 0, sat: 254 });
+  assert.deepEqual(ops.get(B)?.[0].body, { on: true, bri: 254, transitiontime: 0 });
 });
 
 test("restoreOp: back to the bridge's state", () => {

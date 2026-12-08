@@ -2,11 +2,22 @@
 
 import { RefreshCw, TriangleAlert } from "lucide-react";
 import { useBridge } from "@/components/bridge-provider";
+import type { ControllerState } from "@/lib/bridge/controller";
 import { cn } from "@/lib/utils";
 
-/** The live bridge state as a label, a screen-reader sentence and colours. Also used by the designer's bridge picker. */
-export function useBridgeStatus(lightCount?: number) {
-  const { mode, error, retry } = useBridge();
+export type BridgeStatus = {
+  /** One word: Connected, Simulated, Unreachable or Connecting. */
+  label: string;
+  /** A sentence for screen readers and tooltips. */
+  detail: string;
+  /** Chip background and text classes. */
+  tone: string;
+  /** Status dot classes. */
+  dot: string;
+};
+
+/** A bridge's state as a label, a screen-reader sentence and colours. Pure: works for any controller state. */
+export function bridgeStatusOf({ mode, error }: Pick<ControllerState, "mode" | "error">, lightCount?: number): BridgeStatus {
   const lights = lightCount === undefined ? "" : ` with ${lightCount} light${lightCount === 1 ? "" : "s"}`;
   const [label, detail, tone, dot] = error
     ? ["Unreachable", "Hue Bridge unreachable", "bg-danger-soft text-danger", "bg-danger"]
@@ -15,30 +26,51 @@ export function useBridgeStatus(lightCount?: number) {
       : mode === "simulated"
         ? ["Simulated", `Simulated Hue Bridge${lights}`, "bg-amber-soft text-amber-foreground", "bg-amber"]
         : ["Connecting", "Connecting to your Hue Bridge", "bg-muted text-muted-foreground", "bg-muted-foreground animate-pulse"];
-  return { label, detail, tone, dot, error, retry };
+  return { label, detail, tone, dot };
 }
 
-/** Header chip: green Connected, amber Simulated, red Unreachable (with Reconnect, which calls `retry`). */
-export function BridgeStatusChip({ lightCount, className }: { lightCount?: number; className?: string }) {
-  const { label, detail, tone, dot, error, retry } = useBridgeStatus(lightCount);
+/** The live state of the BridgeProvider's bridge (client app) as a label, a screen-reader sentence and colours. */
+export function useBridgeStatus(lightCount?: number) {
+  const { mode, error, retry } = useBridge();
+  return { ...bridgeStatusOf({ mode, error }, lightCount), error, retry };
+}
+
+/** The chip itself: a coloured pill, plus Reconnect when `onRetry` is given. */
+export function StatusPill({
+  status,
+  onRetry,
+  retryLabel = "Reconnect",
+  className,
+}: {
+  status: BridgeStatus;
+  onRetry?: () => void;
+  retryLabel?: string;
+  className?: string;
+}) {
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
-      <div role="status" title={detail} className={cn("inline-flex h-8 items-center gap-2 rounded-full px-3 text-[13px] font-semibold", tone)}>
-        <span aria-hidden className={cn("size-2 rounded-full", dot)} />
-        <span aria-hidden>{label}</span>
-        <span className="sr-only">{detail}</span>
+      <div role="status" title={status.detail} className={cn("inline-flex h-8 items-center gap-2 rounded-full px-3 text-[13px] font-semibold", status.tone)}>
+        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", status.dot)} />
+        <span aria-hidden>{status.label}</span>
+        <span className="sr-only">{status.detail}</span>
       </div>
-      {error && (
+      {onRetry && (
         <button
           type="button"
-          onClick={retry}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-foreground hover:bg-white/8"
+          onClick={onRetry}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold text-foreground hover:bg-white/8 focus-visible:outline-2 focus-visible:outline-ring"
         >
-          <RefreshCw className="size-3.5" /> Reconnect
+          <RefreshCw aria-hidden className="size-3.5" /> {retryLabel}
         </button>
       )}
     </div>
   );
+}
+
+/** Header chip for the BridgeProvider's bridge: green Connected, amber Simulated, red Unreachable (with Reconnect). */
+export function BridgeStatusChip({ lightCount, className }: { lightCount?: number; className?: string }) {
+  const { error, retry, ...status } = useBridgeStatus(lightCount);
+  return <StatusPill status={status} onRetry={error ? retry : undefined} className={className} />;
 }
 
 /** P5: bridge unreachable or a Hue command failed. No auto-retry; "Try again" reconnects. */

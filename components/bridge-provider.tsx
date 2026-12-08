@@ -23,6 +23,15 @@ export function bridgeKey(bridgeId: string | null): string {
   return bridgeId && mqttConfigFromEnv() ? `mqtt:${bridgeId}` : "none";
 }
 
+/**
+ * The designer's key for a bridge address. Like bridgeKey, except that without a relay each address gets its
+ * own simulated bridge (the designer drives several at once; two bridges' light "1" are different lights).
+ */
+export function liveBridgeKey(address: string): string {
+  if (localBridgeConfigFromEnv()) return "local";
+  return mqttConfigFromEnv() ? `mqtt:${address}` : `sim:${address}`;
+}
+
 function closeWhenIdle(key: string, entry: Entry) {
   if (entry.idle) clearTimeout(entry.idle);
   entry.idle = setTimeout(() => {
@@ -36,7 +45,7 @@ function entryFor(key: string, bridgeId: string | null): Entry {
   let entry = controllers.get(key);
   if (!entry) {
     const mqtt = mqttConfigFromEnv();
-    const config = key === "local" ? localBridgeConfigFromEnv() : key === "none" || !mqtt || !bridgeId ? null : { ...mqtt, bridgeId };
+    const config = key === "local" ? localBridgeConfigFromEnv() : key.startsWith("mqtt:") && mqtt && bridgeId ? { ...mqtt, bridgeId } : null;
     entry = { controller: new BridgeController(config), users: 0, idle: null };
     controllers.set(key, entry);
     // Read but never subscribed to (e.g. a first render that switched bridge at once): close it too.
@@ -59,7 +68,8 @@ function subscribeTo(key: string, bridgeId: string | null, cb: () => void) {
   };
 }
 
-const SERVER_STATE: ControllerState = {
+/** The state before a bridge's controller exists (server render, or an address nothing tracks). */
+export const SERVER_STATE: ControllerState = {
   mode: "connecting",
   configured: false,
   transport: null,
@@ -91,6 +101,47 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   const next = queue.then(task, task);
   queue = next.catch(() => {});
   return next;
+}
+
+/** Sends raw Hue ops to one designer bridge (by address), through the shared one-at-a-time queue. */
+export function sendToBridge(address: string, ops: HueOp[]): Promise<boolean> {
+  return enqueue(() => entryFor(liveBridgeKey(address), address).controller.send(ops)).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** "Try again" for one designer bridge. */
+export function retryBridge(address: string) {
+  entryFor(liveBridgeKey(address), address).controller.retry();
+}
+
+const NO_STATES: ReadonlyMap<string, ControllerState> = new Map();
+
+/**
+ * The live state of several designer bridges (by address), re-rendering when any of them changes. Keeps a
+ * connection open to each while mounted. `addresses` is compared by value. The map only changes identity
+ * when one of the states does.
+ */
+export function useBridgeStates(addresses: string[]): ReadonlyMap<string, ControllerState> {
+  const id = JSON.stringify([...new Set(addresses)]);
+  const store = useMemo(() => {
+    const list = JSON.parse(id) as string[];
+    let last: { states: ControllerState[]; map: ReadonlyMap<string, ControllerState> } | null = null;
+    return {
+      subscribe: (cb: () => void) => {
+        const offs = list.map((a) => subscribeTo(liveBridgeKey(a), a, cb));
+        return () => offs.forEach((off) => off());
+      },
+      get: () => {
+        const states = list.map((a) => entryFor(liveBridgeKey(a), a).controller.getState());
+        if (last && last.states.every((s, i) => s === states[i])) return last.map;
+        last = { states, map: new Map(list.map((a, i) => [a, states[i]])) };
+        return last.map;
+      },
+    };
+  }, [id]);
+  return useSyncExternalStore(store.subscribe, store.get, () => NO_STATES);
 }
 
 type Step = {

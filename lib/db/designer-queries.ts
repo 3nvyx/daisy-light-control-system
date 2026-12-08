@@ -3,10 +3,11 @@ import type { SceneLoadRow } from "@/lib/scene";
 import type { DraftGroup, DraftLoad, SceneClientRef, SceneDraft } from "@/lib/designer/types";
 import { db } from "./client";
 
-// The designer's side of the database. Every client's bridge has the same lights (HueDeviceID), so
-// writes fan a scene's per-light settings out to every bridge's LOAD row with that HueDeviceID.
-// Reads take one row per HueDeviceID from the bridge the designer chose (its BridgeAddress; several
-// clients' HUE_BRIDGE rows can share one), or from the lowest BridgeID when none is given.
+// The designer's side of the database. A designer light is one bridge address + HueDeviceID (see
+// lib/designer/types.ts): several clients' HUE_BRIDGE rows can share a BridgeAddress, so reads take one row
+// per (address, HueDeviceID), from the lowest BridgeID at that address, and writes fan a light's settings out
+// to the LOAD row with that HueDeviceID on every HUE_BRIDGE row at that address (and no other address).
+// Reads that take `addresses` cover those bridges only; null means every bridge.
 
 export type SceneMeta = {
   sceneId: number;
@@ -19,7 +20,9 @@ export type SceneMeta = {
   clients: SceneClientRef[];
 };
 
-export type DesignerSceneLoadRow = SceneLoadRow & { sceneId: number };
+export type DesignerSceneLoadRow = SceneLoadRow & { sceneId: number; bridgeAddress: string };
+
+export type LightRow = { bridgeAddress: string; hueDeviceId: string; name: string };
 
 export type ClientRow = {
   clientId: number;
@@ -45,21 +48,28 @@ const iso = (v: unknown) => new Date(v as string).toISOString();
 // Defaults first (All On, then All Off), then by name.
 const SCENE_ORDER = `s.IsDefault DESC, s.SceneName <> 'All On', lower(s.SceneName), s.SceneID`;
 
-/** LOAD rows on the bridge at `address`, or every bridge when it's null. Use with an `l` alias for LOAD. */
-const onBridge = (address: string | null) =>
-  db()`(${address}::text IS NULL OR l.BridgeID IN (SELECT BridgeID FROM hue_bridge WHERE BridgeAddress = ${address}))`;
+/** Rows on the bridges at `addresses`, or every bridge when it's null. Use with a `b` alias for HUE_BRIDGE. */
+const onBridges = (addresses: string[] | null) =>
+  db()`(${addresses}::text[] IS NULL OR b.BridgeAddress = ANY(${addresses}::text[]))`;
 
 export async function findDesignerId(email: string): Promise<number | null> {
   const rows = await db()`SELECT DesignerID AS "id" FROM designer WHERE Email = ${email.trim().toLowerCase()}`;
   return (rows[0]?.id as number | undefined) ?? null;
 }
 
-/** One light per HueDeviceID on the bridge at `address` (every bridge when null), named from its LOAD row. */
-export async function listLightRows(address: string | null = null): Promise<{ hueDeviceId: string; name: string }[]> {
+/**
+ * One light per bridge address and HueDeviceID on the bridges at `addresses` (every bridge when null),
+ * named from the lowest BridgeID's LOAD row. Ordered by address, then HueDeviceID as text.
+ */
+export async function listLightRows(addresses: string[] | null = null): Promise<LightRow[]> {
+  if (addresses?.length === 0) return [];
   const rows = await db()`
-    SELECT DISTINCT ON (l.HueDeviceID) l.HueDeviceID AS "hueDeviceId", l.LoadName AS "name"
-    FROM load l WHERE ${onBridge(address)} ORDER BY l.HueDeviceID, l.BridgeID`;
-  return rows as { hueDeviceId: string; name: string }[];
+    SELECT DISTINCT ON (b.BridgeAddress, l.HueDeviceID)
+           b.BridgeAddress AS "bridgeAddress", l.HueDeviceID AS "hueDeviceId", l.LoadName AS "name"
+    FROM load l JOIN hue_bridge b ON b.BridgeID = l.BridgeID
+    WHERE ${onBridges(addresses)}
+    ORDER BY b.BridgeAddress, l.HueDeviceID, l.BridgeID`;
+  return rows as LightRow[];
 }
 
 /** The designer's scenes (or one of them), with group counts and assigned clients. */
@@ -80,42 +90,48 @@ export async function listSceneMeta(designerId: number, sceneId?: number): Promi
   return rows.map((r) => ({ ...r, lastModified: iso(r.lastModified) })) as SceneMeta[];
 }
 
-/** SCENE_LOAD rows of the designer's scenes on one bridge, one per scene and HueDeviceID, with group values. */
-export async function listSceneLoadRows(designerId: number, address: string | null = null): Promise<DesignerSceneLoadRow[]> {
+/**
+ * SCENE_LOAD rows of the designer's scenes on the bridges at `addresses` (every bridge when null), one per
+ * scene, bridge address and HueDeviceID, with group values.
+ */
+export async function listSceneLoadRows(designerId: number, addresses: string[] | null = null): Promise<DesignerSceneLoadRow[]> {
+  if (addresses?.length === 0) return [];
   const rows = await db()`
-    SELECT DISTINCT ON (sl.SceneID, l.HueDeviceID)
-           sl.SceneID AS "sceneId", l.HueDeviceID AS "hueDeviceId", sl.IsOn AS "isOn",
+    SELECT DISTINCT ON (sl.SceneID, b.BridgeAddress, l.HueDeviceID)
+           sl.SceneID AS "sceneId", b.BridgeAddress AS "bridgeAddress", l.HueDeviceID AS "hueDeviceId", sl.IsOn AS "isOn",
            sl.Color AS "color", sl.Brightness AS "brightness",
            g.GroupColor AS "groupColor", g.GroupBrightness AS "groupBrightness"
     FROM scene s
     JOIN scene_load sl ON sl.SceneID = s.SceneID
     JOIN load l ON l.LoadID = sl.LoadID
+    JOIN hue_bridge b ON b.BridgeID = l.BridgeID
     LEFT JOIN light_group_load lgl ON lgl.SceneID = sl.SceneID AND lgl.LoadID = sl.LoadID
     LEFT JOIN light_group g ON g.GroupID = lgl.GroupID AND g.SceneID = lgl.SceneID
-    WHERE s.DesignerID = ${designerId} AND ${onBridge(address)}
-    ORDER BY sl.SceneID, l.HueDeviceID, l.BridgeID`;
+    WHERE s.DesignerID = ${designerId} AND ${onBridges(addresses)}
+    ORDER BY sl.SceneID, b.BridgeAddress, l.HueDeviceID, l.BridgeID`;
   return rows as DesignerSceneLoadRow[];
 }
 
-/** A scene's groups and its lights on one bridge, as the editor sees them. Group keys are "g<GroupID>". */
-export async function getSceneContent(
-  sceneId: number,
-  address: string | null = null,
-): Promise<{ groups: DraftGroup[]; loads: DraftLoad[] }> {
+/**
+ * A scene's groups and its lights on every bridge it uses, as the editor sees them. Group keys are "g<GroupID>".
+ * Always every bridge: saving replaces the whole scene, so the editor must hold all of its lights.
+ */
+export async function getSceneContent(sceneId: number): Promise<{ groups: DraftGroup[]; loads: DraftLoad[] }> {
   const sql = db();
   const [groups, loads] = await Promise.all([
     sql`
       SELECT 'g' || GroupID AS "key", GroupName AS "name", upper(GroupColor) AS "color", GroupBrightness AS "brightness"
       FROM light_group WHERE SceneID = ${sceneId} ORDER BY GroupID`,
     sql`
-      SELECT DISTINCT ON (l.HueDeviceID)
-             l.HueDeviceID AS "hueDeviceId", 'g' || lgl.GroupID AS "groupKey", sl.IsOn AS "isOn",
-             upper(sl.Color) AS "color", sl.Brightness AS "brightness"
+      SELECT DISTINCT ON (b.BridgeAddress, l.HueDeviceID)
+             b.BridgeAddress AS "bridgeAddress", l.HueDeviceID AS "hueDeviceId", 'g' || lgl.GroupID AS "groupKey",
+             sl.IsOn AS "isOn", upper(sl.Color) AS "color", sl.Brightness AS "brightness"
       FROM scene_load sl
       JOIN load l ON l.LoadID = sl.LoadID
+      JOIN hue_bridge b ON b.BridgeID = l.BridgeID
       LEFT JOIN light_group_load lgl ON lgl.SceneID = sl.SceneID AND lgl.LoadID = sl.LoadID
-      WHERE sl.SceneID = ${sceneId} AND ${onBridge(address)}
-      ORDER BY l.HueDeviceID, l.BridgeID`,
+      WHERE sl.SceneID = ${sceneId}
+      ORDER BY b.BridgeAddress, l.HueDeviceID, l.BridgeID`,
   ]);
   return { groups: groups as DraftGroup[], loads: loads as DraftLoad[] };
 }
@@ -179,6 +195,7 @@ function contentJson(draft: SceneDraft) {
     groups: JSON.stringify(draft.groups.map(({ name, color, brightness }) => ({ name, color, brightness }))),
     loads: JSON.stringify(
       draft.loads.map((l) => ({
+        bridgeAddress: l.bridgeAddress,
         hueDeviceId: l.hueDeviceId,
         groupName: l.groupKey ? (groupName.get(l.groupKey) ?? null) : null,
         isOn: l.isOn,
@@ -193,7 +210,8 @@ type Sql = ReturnType<typeof db>;
 
 /**
  * Statements that write a draft's groups and lights into `scene` (a subquery yielding one SceneID):
- * groups, then one SCENE_LOAD row per bridge's LOAD with each HueDeviceID, then their group links.
+ * groups, then for each light one SCENE_LOAD row per HUE_BRIDGE row at its address (that row's LOAD with its
+ * HueDeviceID), then their group links. Lights on no bridge any more write nothing.
  */
 function contentStatements(sql: Sql, scene: ReturnType<Sql>, draft: SceneDraft) {
   const { groups, loads } = contentJson(draft);
@@ -207,14 +225,17 @@ function contentStatements(sql: Sql, scene: ReturnType<Sql>, draft: SceneDraft) 
       INSERT INTO scene_load (SceneID, LoadID, Color, Brightness, IsOn)
       SELECT sc.SceneID, l.LoadID, d.color, d.brightness, d."isOn"
       FROM (${scene}) sc
-      CROSS JOIN jsonb_to_recordset(${loads}::jsonb) AS d ("hueDeviceId" text, color text, brightness int, "isOn" boolean)
-      JOIN load l ON l.HueDeviceID = d."hueDeviceId"`,
+      CROSS JOIN jsonb_to_recordset(${loads}::jsonb)
+           AS d ("bridgeAddress" text, "hueDeviceId" text, color text, brightness int, "isOn" boolean)
+      JOIN hue_bridge b ON b.BridgeAddress = d."bridgeAddress"
+      JOIN load l ON l.BridgeID = b.BridgeID AND l.HueDeviceID = d."hueDeviceId"`,
     sql`
       INSERT INTO light_group_load (SceneID, LoadID, GroupID)
       SELECT sc.SceneID, l.LoadID, g.GroupID
       FROM (${scene}) sc
-      CROSS JOIN jsonb_to_recordset(${loads}::jsonb) AS d ("hueDeviceId" text, "groupName" text)
-      JOIN load l ON l.HueDeviceID = d."hueDeviceId"
+      CROSS JOIN jsonb_to_recordset(${loads}::jsonb) AS d ("bridgeAddress" text, "hueDeviceId" text, "groupName" text)
+      JOIN hue_bridge b ON b.BridgeAddress = d."bridgeAddress"
+      JOIN load l ON l.BridgeID = b.BridgeID AND l.HueDeviceID = d."hueDeviceId"
       JOIN light_group g ON g.SceneID = sc.SceneID AND g.GroupName = d."groupName"`,
   ];
 }
@@ -261,7 +282,9 @@ export async function updateScene(
              LastModifiedDate = GREATEST(now(), CreatedDate), PreviousVersion = ${JSON.stringify(previous)}::jsonb
       WHERE ${editable} ${unchanged}
       RETURNING SceneID`,
-    // Deleting SCENE_LOAD and LIGHT_GROUP rows cascades to LIGHT_GROUP_LOAD.
+    // Deleting SCENE_LOAD and LIGHT_GROUP rows cascades to LIGHT_GROUP_LOAD. Replacing the whole scene, on
+    // every bridge, is safe because the editor always loads every bridge the scene uses (getSceneContent and
+    // the edit page's lights), so `draft` holds all of the scene's lights, not only the selected bridges'.
     sql`DELETE FROM scene_load WHERE SceneID IN (${scene})`,
     sql`DELETE FROM light_group WHERE SceneID IN (${scene})`,
     ...contentStatements(sql, scene, draft),

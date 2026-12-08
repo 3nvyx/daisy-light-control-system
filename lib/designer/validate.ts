@@ -1,6 +1,6 @@
 // Checks and normalises what the designer's Server Actions receive. Pure functions, no I/O:
 // anything can arrive here (Server Actions are reachable by direct POST), so nothing is trusted.
-import { LIMITS, type ActionResult, type DraftGroup, type DraftLoad, type SceneDraft } from "./types";
+import { lightKey, LIMITS, type ActionResult, type DraftGroup, type DraftLoad, type SceneDraft } from "./types";
 
 /** Caps on list lengths, so a forged request can't send huge arrays. */
 export const MAX_GROUPS = 50;
@@ -53,22 +53,27 @@ function validateGroups(input: unknown): ActionResult<DraftGroup[]> {
   return { ok: true, value: groups };
 }
 
-function validateLoads(input: unknown, groupKeys: ReadonlySet<string>, knownLightIds: ReadonlySet<string>): ActionResult<DraftLoad[]> {
+function validateLoads(input: unknown, groupKeys: ReadonlySet<string>, knownLights: ReadonlySet<string>): ActionResult<DraftLoad[]> {
   if (!Array.isArray(input)) return fail("The scene's lights are missing.");
   if (input.length > MAX_LOADS) return fail(`A scene can have at most ${MAX_LOADS} lights.`);
   const loads: DraftLoad[] = [];
   const seen = new Set<string>();
   for (const l of input) {
-    if (!isObject(l) || typeof l.hueDeviceId !== "string" || typeof l.isOn !== "boolean") return fail("A light is malformed.");
+    if (!isObject(l) || typeof l.bridgeAddress !== "string" || typeof l.hueDeviceId !== "string" || typeof l.isOn !== "boolean") {
+      return fail("A light is malformed.");
+    }
+    // The address is an identifier the server handed out: matched exactly. The HueDeviceID is trimmed.
+    const bridgeAddress = l.bridgeAddress;
     const hueDeviceId = l.hueDeviceId.trim();
-    if (!knownLightIds.has(hueDeviceId)) return fail("The scene uses a light that doesn't exist.");
-    if (seen.has(hueDeviceId)) return fail("The scene lists the same light twice.");
-    seen.add(hueDeviceId);
+    const key = lightKey(bridgeAddress, hueDeviceId);
+    if (!knownLights.has(key)) return fail("The scene uses a light that doesn't exist.");
+    if (seen.has(key)) return fail("The scene lists the same light twice.");
+    seen.add(key);
     const color = l.color == null ? null : normalizeColor(l.color);
     if (l.color != null && !color) return fail("A light's colour must look like #FFB46B.");
     if (l.brightness != null && !isBrightness(l.brightness)) return fail("A light's brightness must be from 0 to 100.");
     const groupKey = typeof l.groupKey === "string" && groupKeys.has(l.groupKey) ? l.groupKey : null;
-    loads.push({ hueDeviceId, groupKey, isOn: l.isOn, color, brightness: l.brightness ?? null });
+    loads.push({ bridgeAddress, hueDeviceId, groupKey, isOn: l.isOn, color, brightness: l.brightness ?? null });
   }
   return { ok: true, value: loads };
 }
@@ -76,8 +81,9 @@ function validateLoads(input: unknown, groupKeys: ReadonlySet<string>, knownLigh
 /**
  * Validates a scene draft: trims strings, upper-cases colours, drops unknown fields and group links to
  * groups that aren't in the draft. Returns the normalised draft or a message to show the designer.
+ * `knownLights`: lightKey(bridgeAddress, hueDeviceId) of every light the designer may use.
  */
-export function validateDraft(input: unknown, knownLightIds: ReadonlySet<string>): ActionResult<SceneDraft> {
+export function validateDraft(input: unknown, knownLights: ReadonlySet<string>): ActionResult<SceneDraft> {
   if (!isObject(input)) return fail("The scene is malformed.");
   if (typeof input.name !== "string") return fail("Give the scene a name.");
   const name = input.name.trim();
@@ -89,7 +95,7 @@ export function validateDraft(input: unknown, knownLightIds: ReadonlySet<string>
 
   const groups = validateGroups(input.groups);
   if (!groups.ok) return groups;
-  const loads = validateLoads(input.loads, new Set(groups.value.map((g) => g.key)), knownLightIds);
+  const loads = validateLoads(input.loads, new Set(groups.value.map((g) => g.key)), knownLights);
   if (!loads.ok) return loads;
   return { ok: true, value: { name, description, groups: groups.value, loads: loads.value } };
 }
