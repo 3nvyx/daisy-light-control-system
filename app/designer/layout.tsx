@@ -21,6 +21,7 @@ export default async function DesignerLayout({ children }: LayoutProps<"/designe
       <AppShell
         homeHref="/designer"
         links={LINKS}
+        switchTo={designer?.canSwitch ? "client" : undefined}
         account={designer && { firstName, lastName: rest.join(" "), email: designer.email }}
       >
         {children}
