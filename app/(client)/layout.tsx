@@ -16,7 +16,7 @@ export default async function ClientLayout({ children }: LayoutProps<"/">) {
     <BridgeProvider bridgeId={client ? (bridge?.bridgeAddress ?? BRIDGE_ID) : null}>
       <AppShell
         account={client && { firstName: client.firstName, lastName: client.lastName, email: client.email }}
-        status={client && <HeaderBridgeStatus lightCount={bridge?.lightIds.length || LIGHTS.length} />}
+        status={client && <HeaderBridgeStatus lightCount={bridge ? bridge.lightIds.length : LIGHTS.length} />}
       >
         {children}
       </AppShell>
