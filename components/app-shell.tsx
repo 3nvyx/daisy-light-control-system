@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { Menu, X } from "lucide-react";
+import { useRef } from "react";
 import { DaisyLogo } from "@/components/daisy-logo";
 import { SignOutButton } from "@/components/sign-out-button";
 import { cn } from "@/lib/utils";
@@ -35,43 +36,60 @@ function AccountDetails({ account }: { account: Account }) {
   );
 }
 
-/** The avatar opens a small menu with the account and Sign out. */
-function AccountMenu({ account }: { account: Account }) {
-  const ref = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    // Close when tapping anywhere outside the menu.
-    const close = (e: PointerEvent) => {
-      if (ref.current?.open && !ref.current.contains(e.target as Node)) ref.current.open = false;
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, []);
+/** Hamburger left of the logo: opens a left drawer with the account and Sign out. Native <dialog> gives focus trapping and Esc. */
+function MenuDrawer({ account }: { account: Account }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const close = () => ref.current?.close();
   return (
-    <details ref={ref} className="relative">
-      <summary
-        aria-label="Account"
-        className="flex size-11 cursor-pointer list-none items-center justify-center rounded-full [&::-webkit-details-marker]:hidden"
+    <>
+      <button
+        type="button"
+        aria-label="Open menu"
+        aria-haspopup="dialog"
+        onClick={() => ref.current?.showModal()}
+        className="-ml-2 flex size-11 items-center justify-center rounded-full text-foreground hover:bg-white/[0.06]"
       >
-        <Avatar account={account} />
-      </summary>
-      <div className="absolute right-0 top-full z-40 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-[24px] bg-popover p-4 shadow-[0_12px_40px_rgba(0,0,0,0.6)] ring-1 ring-white/10">
-        <AccountDetails account={account} />
-        <SignOutButton className="mt-4 rounded-2xl" />
-      </div>
-    </details>
+        <Menu className="size-6" />
+      </button>
+      <dialog
+        ref={ref}
+        aria-label="Menu"
+        // A click on the backdrop lands on the dialog itself; clicks inside land on its children.
+        onClick={(e) => e.target === e.currentTarget && close()}
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(20rem,85vw)] bg-sidebar p-0 text-foreground backdrop:bg-black/60 open:animate-[drawer-in_200ms_ease-out] motion-reduce:open:animate-none"
+      >
+        <div className="flex h-full flex-col border-r border-sidebar-border px-4 py-4">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Close menu"
+              onClick={close}
+              className="-ml-2 flex size-11 items-center justify-center rounded-full hover:bg-white/[0.06]"
+            >
+              <X className="size-6" />
+            </button>
+            <DaisyLogo />
+          </div>
+          <div className="mt-auto rounded-[20px] bg-card p-3">
+            <AccountDetails account={account} />
+            <SignOutButton className="mt-3 rounded-2xl" />
+          </div>
+        </div>
+      </dialog>
+    </>
   );
 }
 
-/** Client app shell: a top bar with the logo and the account menu. Everything else lives on one page, so there is no page nav. */
+/** Client app shell: a top bar with a menu button and the logo. Everything else lives on one page, so there is no page nav. */
 export function AppShell({ account, children }: { account: Account | null; children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-background">
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-background/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-[1180px] items-center justify-between px-4 sm:px-6 lg:px-10">
+        <div className="mx-auto flex h-16 w-full max-w-[1180px] items-center gap-2 px-4 sm:px-6 lg:px-10">
+          {account && <MenuDrawer account={account} />}
           <Link href="/home" aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
             <DaisyLogo />
           </Link>
-          {account && <AccountMenu account={account} />}
         </div>
       </header>
       <div className="mx-auto w-full min-w-0 max-w-[1180px] flex-1 px-4 pb-10 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">{children}</div>
