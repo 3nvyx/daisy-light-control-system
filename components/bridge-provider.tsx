@@ -39,15 +39,13 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
 }
 
 type Step = {
-  sceneId: number;
-  turnOff: boolean;
   /** Builds the server request from the active list as it stands when this command's turn comes. */
   request: (active: number[]) => Promise<CommandResult>;
   nextActive: (active: number[]) => number[];
 };
 
 /** Asks the server for the ops, publishes them, then updates the active scenes. */
-function command({ sceneId, turnOff, request, nextActive }: Step): Promise<string | null> {
+function command({ request, nextActive }: Step): Promise<string | null> {
   return enqueue(async () => {
     const active = currentSceneStore.get().activeSceneIds;
     let result: CommandResult;
@@ -62,14 +60,7 @@ function command({ sceneId, turnOff, request, nextActive }: Step): Promise<strin
     } catch {
       return "The command didn't reach your Hue Bridge.";
     }
-    const now = Date.now();
-    const { transitionSec, sceneName } = result;
-    currentSceneStore.set({
-      activeSceneIds: nextActive(active),
-      fade: transitionSec > 0
-        ? { sceneId, label: `${turnOff ? "Fading out" : "Fading in"} ${sceneName}`, startedAt: now, durationMs: transitionSec * 1000 }
-        : null,
-    });
+    currentSceneStore.set({ activeSceneIds: nextActive(active) });
     return null;
   });
 }
@@ -85,14 +76,10 @@ export function BridgeProvider({ children }: { children: React.ReactNode }) {
       command(
         on
           ? {
-              sceneId,
-              turnOff: false,
               request: () => activateScene(sceneId, transitionSec),
               nextActive: (active) => [...active.filter((id) => id !== sceneId), sceneId],
             }
           : {
-              sceneId,
-              turnOff: true,
               request: (active) => deactivateScene(sceneId, transitionSec, active.filter((id) => id !== sceneId)),
               nextActive: (active) => active.filter((id) => id !== sceneId),
             },
@@ -103,8 +90,6 @@ export function BridgeProvider({ children }: { children: React.ReactNode }) {
   const setAll = useCallback(
     (defaultSceneId: number, on: boolean, transitionSec: number, stack: number[]) =>
       command({
-        sceneId: defaultSceneId,
-        turnOff: !on,
         request: () => activateScene(defaultSceneId, transitionSec, on ? stack : []),
         nextActive: () => (on ? stack : []),
       }),

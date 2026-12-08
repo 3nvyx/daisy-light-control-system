@@ -2,11 +2,10 @@
 // bottom to top: the last one turned on wins on any light it shares with another.
 // A tiny external store so components can read it with useSyncExternalStore.
 
-export type Fade = { sceneId: number; label: string; startedAt: number; durationMs: number };
-export type CurrentScene = { activeSceneIds: number[]; fade: Fade | null };
+export type CurrentScene = { activeSceneIds: number[] };
 
 const KEY = "daisy.currentScene";
-const EMPTY: CurrentScene = { activeSceneIds: [], fade: null };
+const EMPTY: CurrentScene = { activeSceneIds: [] };
 const listeners = new Set<() => void>();
 let cache: CurrentScene | null = null;
 
@@ -16,14 +15,7 @@ function read(): CurrentScene {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
     // Older saves held a single activeSceneId: carry it over. Anything unexpected is dropped.
     const ids: unknown[] = Array.isArray(saved?.activeSceneIds) ? saved.activeSceneIds : [saved?.activeSceneId];
-    const fade = saved?.fade;
-    cache = {
-      activeSceneIds: [...new Set(ids.filter((id): id is number => Number.isInteger(id) && (id as number) > 0))],
-      fade:
-        fade && Number.isInteger(fade.sceneId) && typeof fade.label === "string" && Number.isFinite(fade.startedAt) && Number.isFinite(fade.durationMs)
-          ? fade
-          : null,
-    };
+    cache = { activeSceneIds: [...new Set(ids.filter((id): id is number => Number.isInteger(id) && (id as number) > 0))] };
   } catch {
     cache = EMPTY;
   }

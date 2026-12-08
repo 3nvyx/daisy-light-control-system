@@ -101,57 +101,100 @@ function MenuDrawer({ account }: { account: Account }) {
   );
 }
 
-/** True while the user is scrolling down; false at the very top or as soon as they scroll back up. A short page can scroll only a few dozen pixels, so it starts hiding almost at once. */
-function useHideOnScroll(offset = 12, threshold = 6) {
+/**
+ * True after the user scrolls down, false as soon as they scroll back up.
+ * Reads the gesture itself (wheel, trackpad, touch swipe) as well as the scroll position, because
+ * most of these pages are shorter than the window: there a scroll gesture moves nothing and fires no scroll event.
+ */
+function useHideOnScroll(threshold = 8, settleMs = 400) {
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
-    let last = window.scrollY;
-    let frame = 0;
-    const onScroll = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        const y = window.scrollY;
-        const dy = y - last;
-        if (y <= offset) {
-          setHidden(false);
-          last = y;
-        } else if (Math.abs(dy) >= threshold) {
-          setHidden(dy > 0);
-          last = y;
-        }
-      });
+    let current = false;
+    // Showing or hiding the bar changes the page height, which can itself scroll the page (a short page
+    // clamps back to the top). Scroll events in that window come from the layout, not the user: skip them.
+    let settlingUntil = 0;
+    const set = (next: boolean) => {
+      if (next === current) return;
+      current = next;
+      settlingUntil = performance.now() + settleMs;
+      setHidden(next);
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
+
+    // Positive = scrolling down. Small moves add up until they pass the threshold, then set the direction.
+    let pending = 0;
+    const push = (dy: number) => {
+      if (Math.sign(dy) !== Math.sign(pending)) pending = 0;
+      pending += dy;
+      if (Math.abs(pending) >= threshold) {
+        set(pending > 0);
+        pending = 0;
+      }
+    };
+
+    let lastY = window.scrollY;
+    let lastHeight = document.documentElement.scrollHeight;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const height = document.documentElement.scrollHeight;
+      // The page grew or shrank since the last scroll: the browser moved the scroll position to keep up with the bar.
+      const fromLayout = height !== lastHeight || performance.now() < settlingUntil;
+      if (!fromLayout) push(y - lastY);
+      lastY = y;
+      lastHeight = height;
+    };
+    // Pinch zoom arrives as a ctrl+wheel; sideways swipes don't count.
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) push(e.deltaY);
+    };
+    let touchY: number | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      touchY = e.touches[0]?.clientY ?? null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      const y = e.touches[0]?.clientY;
+      if (touchY === null || y === undefined) return;
+      push(touchY - y); // finger moving up = scrolling down
+      touchY = y;
+    };
+
+    const opts = { passive: true };
+    window.addEventListener("scroll", onScroll, opts);
+    window.addEventListener("wheel", onWheel, opts);
+    window.addEventListener("touchstart", onTouchStart, opts);
+    window.addEventListener("touchmove", onTouchMove, opts);
     return () => {
       window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(frame);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
     };
-  }, [offset, threshold]);
+  }, [threshold, settleMs]);
   return hidden;
 }
 
 /**
  * Client app shell: a top bar with a menu button and the logo. Everything else lives on one page, so there is no page nav.
- * The bar slides away while the user scrolls down and comes back when they scroll up.
+ * The bar folds away while the user scrolls down and the page moves up into its space; scrolling up brings both back.
  */
 export function AppShell({ account, children }: { account: Account | null; children: React.ReactNode }) {
   const hidden = useHideOnScroll();
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-background">
-      {/* Keyboard focus inside the bar brings it back even while hidden. */}
+      {/* The row height animates to 0, so the page follows the bar. Keyboard focus inside reopens it. */}
       <header
         data-hidden={hidden || undefined}
         className={cn(
-          "sticky top-0 z-30 border-b border-white/[0.08] bg-background/55 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-2xl backdrop-saturate-150 transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
-          hidden && "-translate-y-full focus-within:translate-y-0",
+          "sticky top-0 z-30 grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+          hidden ? "grid-rows-[0fr] focus-within:grid-rows-[1fr]" : "grid-rows-[1fr]",
         )}
       >
-        <div className="mx-auto flex h-16 w-full max-w-[1180px] items-center gap-2 px-4 sm:px-6 lg:px-10">
-          {account && <MenuDrawer account={account} />}
-          <Link href="/home" aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
-            <DaisyLogo />
-          </Link>
+        <div className="min-h-0 overflow-hidden bg-background/55 shadow-[inset_0_-1px_0_rgba(255,255,255,0.08),inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-2xl backdrop-saturate-150">
+          <div className="mx-auto flex h-16 w-full max-w-[1180px] items-center gap-2 px-4 sm:px-6 lg:px-10">
+            {account && <MenuDrawer account={account} />}
+            <Link href="/home" aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
+              <DaisyLogo />
+            </Link>
+          </div>
         </div>
       </header>
       <div className="mx-auto w-full min-w-0 max-w-[1180px] flex-1 px-4 pb-10 pt-5 sm:px-6 lg:px-10 lg:pb-12 lg:pt-8">{children}</div>

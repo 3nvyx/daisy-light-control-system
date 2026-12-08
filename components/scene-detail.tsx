@@ -6,13 +6,11 @@ import { useRef, useState } from "react";
 import { saveTransition, toggleFavorite } from "@/app/(client)/actions";
 import { useBridge } from "@/components/bridge-provider";
 import { BridgeErrorCard } from "@/components/bridge-status";
-import { FadeProgress, fadeIsRunning } from "@/components/fade-progress";
-import { useNow } from "@/components/hooks";
 import { TransitionControl } from "@/components/transition-control";
 import type { SceneCard } from "@/lib/client-data";
 import { cn } from "@/lib/utils";
 
-/** P3 Scene Detail; becomes P4 Transitioning while a fade runs. */
+/** P3 Scene Detail: the scene's name and description, its on and off switch, and its transition time. */
 export function SceneDetail({ scene, bridgeAddress }: { scene: SceneCard; bridgeAddress?: string }) {
   const { error, current, setScene } = useBridge();
   const [favorite, setFavorite] = useState(scene.isFavorite);
@@ -21,9 +19,6 @@ export function SceneDetail({ scene, bridgeAddress }: { scene: SceneCard; bridge
   const [busy, setBusy] = useState<"on" | "off" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const now = useNow(!!current.fade, 250);
-  const fade = fadeIsRunning(current.fade, now) ? current.fade : null;
-  const fadingInHere = fade?.sceneId === scene.sceneId && fade.label.startsWith("Fading in");
 
   function changeSeconds(next: number) {
     setSeconds(next);
@@ -49,7 +44,7 @@ export function SceneDetail({ scene, bridgeAddress }: { scene: SceneCard; bridge
   }
 
   const isOn = current.activeSceneIds.includes(scene.sceneId);
-  const switchLabel = busy === "on" || fadingInHere ? "Turning on" : busy === "off" ? "Turning off" : isOn ? "On" : "Off";
+  const switchLabel = busy === "on" ? "Turning on" : busy === "off" ? "Turning off" : isOn ? "On" : "Off";
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-5">
@@ -121,7 +116,6 @@ export function SceneDetail({ scene, bridgeAddress }: { scene: SceneCard; bridge
 
       <TransitionControl value={seconds} onChange={changeSeconds} saveState={saveState} disabled={!!error} />
 
-      {fade && <FadeProgress fade={fade} />}
       {message && (
         <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-[14px] text-danger">
           {message}
