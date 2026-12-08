@@ -1,5 +1,5 @@
 // Applies db/schema.sql + db/seed.sql to DATABASE_URL in one transaction.
-// Usage: npm run db:setup   (reads .env.local if present). WARNING: drops and recreates the 9 tables.
+// Usage: npm run db:setup   (reads .env.local if present). WARNING: drops and recreates the 10 tables.
 import { readFile } from "node:fs/promises";
 import { Pool } from "@neondatabase/serverless";
 
@@ -28,11 +28,12 @@ try {
     SELECT 'load', count(*) FROM load UNION ALL
     SELECT 'scene', count(*) FROM scene UNION ALL
     SELECT 'scene_assignment', count(*) FROM scene_assignment UNION ALL
+    SELECT 'scene_assignment_removed', count(*) FROM scene_assignment_removed UNION ALL
     SELECT 'light_group', count(*) FROM light_group UNION ALL
     SELECT 'scene_load', count(*) FROM scene_load UNION ALL
     SELECT 'light_group_load', count(*) FROM light_group_load`);
   console.log("Schema and seed applied. Row counts:");
-  for (const r of rows) console.log(`  ${r.t.padEnd(18)} ${r.n}`);
+  for (const r of rows) console.log(`  ${r.t.padEnd(26)} ${r.n}`);
 } catch (err) {
   await client.query("ROLLBACK").catch(() => {});
   console.error("db:setup failed, rolled back:", err.message);

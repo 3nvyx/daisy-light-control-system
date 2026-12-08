@@ -205,7 +205,7 @@ function ClientDetail({ client, scenes }: { client: DesignerClient; scenes: Desi
               ))}
             </fieldset>
             <div className="mt-2 flex flex-col gap-3 border-t border-white/[0.06] px-5 py-4 sm:flex-row sm:items-center">
-              <p className="text-[13px] text-muted-foreground sm:mr-auto">New assignments start with a 2 second transition.</p>
+              <p className="text-[13px] text-muted-foreground sm:mr-auto">New assignments start with a 2 second transition. A scene they had before keeps its old settings.</p>
               <button type="button" onClick={assign} disabled={assigning || pickedIds.length === 0} className={BTN_PRIMARY}>
                 {assigning
                   ? "Assigning…"

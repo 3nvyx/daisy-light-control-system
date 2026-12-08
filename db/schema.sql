@@ -1,10 +1,10 @@
 -- Daisy Light Control System: physical schema (PostgreSQL).
 -- Source of truth: Detailed Design, section 2 (Database Dictionary).
--- `npm run db:setup` drops and recreates these 9 tables in one transaction, then seeds them.
+-- `npm run db:setup` drops and recreates these 10 tables in one transaction, then seeds them.
 -- Unquoted identifiers, so PostgreSQL folds them to lowercase (designer.designerid, ...).
 
 DROP TABLE IF EXISTS light_group_load, scene_load, load, hue_bridge, light_group,
-  scene_assignment, scene, client, designer CASCADE;
+  scene_assignment_removed, scene_assignment, scene, client, designer CASCADE;
 
 -- 2.1 DESIGNER
 CREATE TABLE designer (
@@ -58,6 +58,19 @@ CREATE TABLE scene_assignment (
   PRIMARY KEY (SceneID, ClientID)
 );
 CREATE INDEX ix_scene_assignment_client ON scene_assignment (ClientID);
+
+-- 2.4a SCENE_ASSIGNMENT_REMOVED (an assignment the designer took away, kept so re-assigning restores it)
+-- Not in the Detailed Design's dictionary yet. When a designer unassigns a scene, the client's own settings for it
+-- (transition time, favourite) move here; assigning the same scene to that client again brings them back.
+-- Nothing reads this table to decide what a client sees: scene_assignment alone does.
+CREATE TABLE scene_assignment_removed (
+  SceneID        INT         NOT NULL REFERENCES scene (SceneID) ON DELETE CASCADE,
+  ClientID       INT         NOT NULL REFERENCES client (ClientID) ON DELETE CASCADE,
+  TransitionTime SMALLINT    NOT NULL CHECK (TransitionTime BETWEEN 0 AND 600),
+  IsFavorite     BOOLEAN     NOT NULL,
+  RemovedDate    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (SceneID, ClientID)
+);
 
 -- 2.5 LIGHT_GROUP
 CREATE TABLE light_group (

@@ -316,39 +316,77 @@ export async function removeScene(designerId: number, sceneId: number) {
 export async function replaceSceneClients(designerId: number, sceneId: number, clientIds: number[], addOnly: boolean) {
   const sql = db();
   const scene = sql`SELECT SceneID FROM scene WHERE SceneID = ${sceneId} AND DesignerID = ${designerId}`;
+  // Unticked clients' assignments move to scene_assignment_removed with their settings.
   const remove = sql`
-    DELETE FROM scene_assignment
-    WHERE SceneID IN (${scene}) AND NOT (ClientID = ANY(${clientIds}::int[]))`;
+    WITH gone AS (
+      DELETE FROM scene_assignment
+      WHERE SceneID IN (${scene}) AND NOT (ClientID = ANY(${clientIds}::int[]))
+      RETURNING SceneID, ClientID, TransitionTime, IsFavorite
+    )
+    ${keepRemoved(sql`gone`)}`;
   const [found] = await sql.transaction([
     sql`${scene}`,
     ...(addOnly ? [] : [remove]),
+    // Ticked clients get the scene; one who had it before gets their transition and favourite back.
     sql`
       INSERT INTO scene_assignment (SceneID, ClientID, TransitionTime, IsFavorite)
-      SELECT sc.SceneID, c.ClientID, 2, FALSE
+      SELECT sc.SceneID, c.ClientID, COALESCE(r.TransitionTime, 2), COALESCE(r.IsFavorite, FALSE)
       FROM (${scene}) sc JOIN client c ON c.ClientID = ANY(${clientIds}::int[])
+      LEFT JOIN scene_assignment_removed r ON r.SceneID = sc.SceneID AND r.ClientID = c.ClientID
       ON CONFLICT DO NOTHING`,
+    sql`
+      DELETE FROM scene_assignment_removed
+      WHERE SceneID IN (${scene}) AND ClientID = ANY(${clientIds}::int[])`,
   ]);
   return found.length > 0;
 }
 
-/** Assigns the designer's listed scenes to a client (2 s, not favourite); existing assignments stay as they are. */
+/**
+ * Keeps unassigned rows (SceneID, ClientID, TransitionTime, IsFavorite, from `rows`) in scene_assignment_removed,
+ * so assigning the scene to that client again restores their settings. A later removal replaces an older one.
+ */
+function keepRemoved(rows: ReturnType<ReturnType<typeof db>>) {
+  return db()`
+    INSERT INTO scene_assignment_removed (SceneID, ClientID, TransitionTime, IsFavorite)
+    SELECT SceneID, ClientID, TransitionTime, IsFavorite FROM ${rows}
+    ON CONFLICT (SceneID, ClientID) DO UPDATE
+      SET TransitionTime = EXCLUDED.TransitionTime, IsFavorite = EXCLUDED.IsFavorite, RemovedDate = now()`;
+}
+
+/**
+ * Assigns the designer's listed scenes to a client (2 s, not favourite, or the client's own settings if the scene
+ * was theirs before); existing assignments stay as they are.
+ */
 export async function addClientScenes(designerId: number, clientId: number, sceneIds: number[]) {
-  await db()`
-    INSERT INTO scene_assignment (SceneID, ClientID, TransitionTime, IsFavorite)
-    SELECT s.SceneID, c.ClientID, 2, FALSE
-    FROM scene s JOIN client c ON c.ClientID = ${clientId}
-    WHERE s.DesignerID = ${designerId} AND s.SceneID = ANY(${sceneIds}::int[])
-    ON CONFLICT DO NOTHING`;
+  const sql = db();
+  await sql.transaction([
+    sql`
+      INSERT INTO scene_assignment (SceneID, ClientID, TransitionTime, IsFavorite)
+      SELECT s.SceneID, c.ClientID, COALESCE(r.TransitionTime, 2), COALESCE(r.IsFavorite, FALSE)
+      FROM scene s JOIN client c ON c.ClientID = ${clientId}
+      LEFT JOIN scene_assignment_removed r ON r.SceneID = s.SceneID AND r.ClientID = c.ClientID
+      WHERE s.DesignerID = ${designerId} AND s.SceneID = ANY(${sceneIds}::int[])
+      ON CONFLICT DO NOTHING`,
+    sql`
+      DELETE FROM scene_assignment_removed r USING scene s
+      WHERE r.SceneID = s.SceneID AND r.ClientID = ${clientId}
+        AND s.DesignerID = ${designerId} AND s.SceneID = ANY(${sceneIds}::int[])`,
+  ]);
 }
 
 export async function clientExists(clientId: number) {
   return (await db()`SELECT 1 FROM client WHERE ClientID = ${clientId}`).length > 0;
 }
 
-/** Unassigns one of the designer's non-default scenes from a client. */
+/** Unassigns one of the designer's non-default scenes from a client, keeping the client's settings for it. */
 export async function removeAssignment(designerId: number, clientId: number, sceneId: number) {
-  await db()`
-    DELETE FROM scene_assignment a USING scene s
-    WHERE a.SceneID = s.SceneID AND a.ClientID = ${clientId} AND a.SceneID = ${sceneId}
-      AND s.DesignerID = ${designerId} AND NOT s.IsDefault`;
+  const sql = db();
+  await sql`
+    WITH gone AS (
+      DELETE FROM scene_assignment a USING scene s
+      WHERE a.SceneID = s.SceneID AND a.ClientID = ${clientId} AND a.SceneID = ${sceneId}
+        AND s.DesignerID = ${designerId} AND NOT s.IsDefault
+      RETURNING a.SceneID, a.ClientID, a.TransitionTime, a.IsFavorite
+    )
+    ${keepRemoved(sql`gone`)}`;
 }
