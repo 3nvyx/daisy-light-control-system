@@ -6,15 +6,29 @@ import { BridgeController, type ControllerState } from "@/lib/bridge/controller"
 import { localBridgeConfigFromEnv } from "@/lib/bridge/local";
 import { mqttConfigFromEnv } from "@/lib/bridge/mqtt";
 import type { HueOp } from "@/lib/bridge/types";
-import { currentSceneStore, type CurrentScene } from "@/lib/current-scene";
+import { currentSceneStore, type CurrentScene, type CurrentSceneStore } from "@/lib/current-scene";
 
-// One controller (and one live connection) per tab, created on first use in the browser.
-// NEXT_PUBLIC_LOCAL_BRIDGE_URL (the USB bridge) wins over the MQTT relay when both are set.
-let controller: BridgeController | null = null;
-const getController = () =>
-  (controller ??= new BridgeController(localBridgeConfigFromEnv() ?? mqttConfigFromEnv()));
-const subscribe = (cb: () => void) => getController().subscribe(cb);
-const getState = () => getController().getState();
+// One controller (and one live connection) per bridge, per tab, created on first use in the browser.
+// The MQTT relay reaches a bridge by its ID, which comes from the client's HUE_BRIDGE.BridgeAddress.
+// NEXT_PUBLIC_LOCAL_BRIDGE_URL (a bridge on this computer, e.g. the ESP32 over USB) wins over the relay
+// when set: it is the one bridge plugged in here, so every screen uses it whatever bridge it asks for.
+const controllers = new Map<string, BridgeController>();
+
+/** Which bridge a screen really talks to: "local", "mqtt:<id>", or "none" (no bridge, simulated lights). */
+export function bridgeKey(bridgeId: string | null): string {
+  if (localBridgeConfigFromEnv()) return "local";
+  return bridgeId && mqttConfigFromEnv() ? `mqtt:${bridgeId}` : "none";
+}
+
+function controllerFor(key: string, bridgeId: string | null): BridgeController {
+  let c = controllers.get(key);
+  if (!c) {
+    const mqtt = mqttConfigFromEnv();
+    const config = key === "local" ? localBridgeConfigFromEnv() : key === "none" || !mqtt || !bridgeId ? null : { ...mqtt, bridgeId };
+    controllers.set(key, (c = new BridgeController(config)));
+  }
+  return c;
+}
 
 const SERVER_STATE: ControllerState = {
   mode: "connecting",
@@ -25,6 +39,8 @@ const SERVER_STATE: ControllerState = {
 };
 
 type BridgeContextValue = ControllerState & {
+  /** The bridge this provider was given (a BridgeAddress), or null for none. */
+  bridgeId: string | null;
   current: CurrentScene;
   /** Turns one scene on (to the top of the stack) or off. Resolves to an error message, or null when it worked. */
   setScene: (sceneId: number, on: boolean, transitionSec: number) => Promise<string | null>;
@@ -54,10 +70,10 @@ type Step = {
   nextActive: (active: number[]) => number[];
 };
 
-/** Asks the server for the ops, publishes them, then updates the active scenes. */
-function command({ request, nextActive }: Step): Promise<string | null> {
+/** Asks the server for the ops, publishes them, then updates the active scenes on that bridge. */
+function command(controller: BridgeController, store: CurrentSceneStore, { request, nextActive }: Step): Promise<string | null> {
   return enqueue(async () => {
-    const active = currentSceneStore.get().activeSceneIds;
+    const active = store.get().activeSceneIds;
     let result: CommandResult;
     try {
       result = await request(active);
@@ -66,24 +82,33 @@ function command({ request, nextActive }: Step): Promise<string | null> {
     }
     if (!result.ok) return result.error;
     try {
-      await getController().send(result.ops);
+      await controller.send(result.ops);
     } catch {
       return "The command didn't reach your Hue Bridge.";
     }
-    currentSceneStore.set({ activeSceneIds: nextActive(active) });
+    store.set({ activeSceneIds: nextActive(active) });
     return null;
   });
 }
 
 const BridgeContext = createContext<BridgeContextValue | null>(null);
 
-export function BridgeProvider({ children }: { children: React.ReactNode }) {
+/** `bridgeId`: the bridge to drive (a HUE_BRIDGE.BridgeAddress). Null: no bridge, the lights are simulated. */
+export function BridgeProvider({ bridgeId = null, children }: { bridgeId?: string | null; children: React.ReactNode }) {
+  const key = bridgeKey(bridgeId);
+  // Created lazily so the server render never opens a connection.
+  const controller = useCallback(() => controllerFor(key, bridgeId), [key, bridgeId]);
+  const store = useMemo(() => currentSceneStore(key), [key]);
+  const subscribe = useCallback((cb: () => void) => controller().subscribe(cb), [controller]);
+  const getState = useCallback(() => controller().getState(), [controller]);
   const state = useSyncExternalStore(subscribe, getState, () => SERVER_STATE);
-  const current = useSyncExternalStore(currentSceneStore.subscribe, currentSceneStore.get, currentSceneStore.getServer);
+  const current = useSyncExternalStore(store.subscribe, store.get, store.getServer);
 
   const setScene = useCallback(
     (sceneId: number, on: boolean, transitionSec: number) =>
       command(
+        controller(),
+        store,
         on
           ? {
               request: () => activateScene(sceneId, transitionSec),
@@ -94,29 +119,30 @@ export function BridgeProvider({ children }: { children: React.ReactNode }) {
               nextActive: (active) => active.filter((id) => id !== sceneId),
             },
       ),
-    [],
+    [controller, store],
   );
 
   const setAll = useCallback(
     (defaultSceneId: number, on: boolean, transitionSec: number, stack: number[]) =>
-      command({
+      command(controller(), store, {
         request: () => activateScene(defaultSceneId, transitionSec, on ? stack : []),
         nextActive: () => (on ? stack : []),
       }),
-    [],
+    [controller, store],
   );
 
   const value = useMemo<BridgeContextValue>(
     () => ({
       ...state,
+      bridgeId,
       current,
       setScene,
       setAll,
-      sendOps: (ops) => enqueue(() => getController().send(ops)).then(() => true, () => false),
-      retry: () => getController().retry(),
-      setDemoError: (on) => getController().setDemoError(on),
+      sendOps: (ops) => enqueue(() => controller().send(ops)).then(() => true, () => false),
+      retry: () => controller().retry(),
+      setDemoError: (on) => controller().setDemoError(on),
     }),
-    [state, current, setScene, setAll],
+    [state, bridgeId, current, controller, setScene, setAll],
   );
 
   return <BridgeContext.Provider value={value}>{children}</BridgeContext.Provider>;

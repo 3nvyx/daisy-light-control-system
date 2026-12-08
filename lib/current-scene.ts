@@ -1,49 +1,72 @@
-// The scenes this browser has turned on, kept in localStorage. Scenes stack, so this is a list,
+// The scenes this browser has turned on, per bridge, kept in localStorage. Scenes stack, so this is a list,
 // bottom to top: the last one turned on wins on any light it shares with another.
-// A tiny external store so components can read it with useSyncExternalStore.
+// Tiny external stores (one per bridge) so components can read them with useSyncExternalStore.
 
 export type CurrentScene = { activeSceneIds: number[] };
 
-const KEY = "daisy.currentScene";
+/** Saves from before the list was kept per bridge. Read as a fallback, never written. */
+const LEGACY_KEY = "daisy.currentScene";
 const EMPTY: CurrentScene = { activeSceneIds: [] };
-const listeners = new Set<() => void>();
-let cache: CurrentScene | null = null;
 
-function read(): CurrentScene {
-  if (cache) return cache;
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    // Older saves held a single activeSceneId: carry it over. Anything unexpected is dropped.
-    const ids: unknown[] = Array.isArray(saved?.activeSceneIds) ? saved.activeSceneIds : [saved?.activeSceneId];
-    cache = { activeSceneIds: [...new Set(ids.filter((id): id is number => Number.isInteger(id) && (id as number) > 0))] };
-  } catch {
-    cache = EMPTY;
-  }
-  return cache!;
+export type CurrentSceneStore = {
+  get: () => CurrentScene;
+  getServer: () => CurrentScene;
+  subscribe: (cb: () => void) => () => void;
+  set: (next: CurrentScene) => void;
+};
+
+function parse(raw: string | null): CurrentScene {
+  const saved = JSON.parse(raw ?? "null");
+  // Older saves held a single activeSceneId: carry it over. Anything unexpected is dropped.
+  const ids: unknown[] = Array.isArray(saved?.activeSceneIds) ? saved.activeSceneIds : [saved?.activeSceneId];
+  return { activeSceneIds: [...new Set(ids.filter((id): id is number => Number.isInteger(id) && (id as number) > 0))] };
 }
 
-export const currentSceneStore = {
-  get: read,
-  getServer: () => EMPTY,
-  subscribe(cb: () => void) {
-    listeners.add(cb);
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === KEY) {
-        cache = null;
-        cb();
-      }
-    };
-    window.addEventListener("storage", onStorage);
-    return () => {
-      listeners.delete(cb);
-      window.removeEventListener("storage", onStorage);
-    };
-  },
-  set(next: CurrentScene) {
-    cache = next;
+function createStore(bridgeKey: string): CurrentSceneStore {
+  const key = `daisy.currentScene:${bridgeKey}`;
+  const listeners = new Set<() => void>();
+  let cache: CurrentScene | null = null;
+  const read = (): CurrentScene => {
+    if (cache) return cache;
     try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {}
-    for (const l of listeners) l();
-  },
-};
+      cache = parse(localStorage.getItem(key) ?? localStorage.getItem(LEGACY_KEY));
+    } catch {
+      cache = EMPTY;
+    }
+    return cache;
+  };
+  return {
+    get: read,
+    getServer: () => EMPTY,
+    subscribe(cb) {
+      listeners.add(cb);
+      const onStorage = (e: StorageEvent) => {
+        if (e.key === key) {
+          cache = null;
+          cb();
+        }
+      };
+      window.addEventListener("storage", onStorage);
+      return () => {
+        listeners.delete(cb);
+        window.removeEventListener("storage", onStorage);
+      };
+    },
+    set(next) {
+      cache = next;
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {}
+      for (const l of listeners) l();
+    },
+  };
+}
+
+const stores = new Map<string, CurrentSceneStore>();
+
+/** The active scenes on one bridge (see bridgeKey in components/bridge-provider.tsx). */
+export function currentSceneStore(bridgeKey: string): CurrentSceneStore {
+  let store = stores.get(bridgeKey);
+  if (!store) stores.set(bridgeKey, (store = createStore(bridgeKey)));
+  return store;
+}

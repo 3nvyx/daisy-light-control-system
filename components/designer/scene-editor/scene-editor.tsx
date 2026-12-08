@@ -1,0 +1,405 @@
+"use client";
+
+import { ChevronLeft, Lock, LockOpen, RotateCcw, Save } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { createScene, saveScene, setSceneLocked } from "@/app/designer/actions";
+import { useBridge } from "@/components/bridge-provider";
+import { BridgePicker } from "@/components/designer/bridge-target";
+import { ConfirmDialog } from "@/components/designer/confirm-dialog";
+import { blinkSteps, draftLightOp, draftOps, restoreOp } from "@/lib/designer/preview";
+import type { DesignerLight, DraftGroup, DraftLoad, SceneDraft, SceneForEditor } from "@/lib/designer/types";
+import { Switch, pillButton } from "./controls";
+import { hasErrors, newGroup, newLoad, sameDraft, toDraft, validateDraft } from "./draft";
+import { GroupsPanel } from "./groups-panel";
+import { LightList } from "./light-list";
+import { LightPanel } from "./light-panel";
+import { SceneDetails } from "./scene-details";
+
+const PREVIEW_DEBOUNCE_MS = 150;
+const BLINK_STEP_MS = 400;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** What gets sent to the server: trimmed text. */
+const forSave = (d: SceneDraft): SceneDraft => ({
+  ...d,
+  name: d.name.trim(),
+  description: d.description.trim(),
+  groups: d.groups.map((g) => ({ ...g, name: g.name.trim() })),
+});
+
+type Confirm = { kind: "leave" } | { kind: "group"; group: DraftGroup } | null;
+
+/**
+ * M3 Scene editor, for a new scene (`scene` null) or a saved one. Edits stay in the browser until Save;
+ * "Preview on lights" sends the whole draft to the lights as it changes.
+ */
+export function SceneEditor({
+  scene,
+  initialDraft,
+  lights,
+  otherSceneNames,
+}: {
+  scene: SceneForEditor | null;
+  initialDraft: SceneDraft;
+  lights: DesignerLight[];
+  /** Names of the designer's other scenes, for the unique-name check. */
+  otherSceneNames: string[];
+}) {
+  const router = useRouter();
+  const { sendOps, snapshot, bridgeId } = useBridge();
+  const sceneId = scene?.sceneId ?? null;
+
+  const [baseline, setBaseline] = useState(initialDraft);
+  const [draft, setDraft] = useState(initialDraft);
+  const [locked, setLocked] = useState(scene?.isLocked ?? false);
+  const [selectedId, setSelectedId] = useState<string | null>(() => initialDraft.loads[0]?.hueDeviceId ?? lights[0]?.hueDeviceId ?? null);
+  const [preview, setPreview] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [blinking, setBlinking] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"save" | "lock" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState("");
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  const dirty = !sameDraft(draft, baseline);
+  const errors = validateDraft(draft, otherSceneNames);
+  const valid = !hasErrors(errors);
+  const readOnly = locked || busy === "save";
+  // A new scene can be saved as soon as it's valid; a saved one only when something changed.
+  const canSave = !locked && busy === null && valid && (sceneId === null || dirty);
+
+  // The bridge context changes on every light update; read it through refs so effects don't re-run.
+  const bridgeRef = useRef({ sendOps, snapshot });
+  useEffect(() => {
+    bridgeRef.current = { sendOps, snapshot };
+  });
+
+  // Preview on lights: the whole draft, debounced, no fade.
+  useEffect(() => {
+    if (!preview) return;
+    const t = setTimeout(async () => {
+      const ok = await bridgeRef.current.sendOps(draftOps(draft, lights));
+      setPreviewError(ok ? null : "The preview didn't reach the lights. It tries again on your next change.");
+    }, PREVIEW_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [preview, draft, lights, bridgeId]);
+
+  // Warn before closing the tab or reloading with unsaved changes.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  // ---- draft updates ----
+  const edit = (fn: (d: SceneDraft) => SceneDraft) => {
+    setDraft(fn);
+    setError(null);
+    setStatus("");
+  };
+  const updateLoad = (id: string, patch: Partial<DraftLoad>) =>
+    edit((d) => ({ ...d, loads: d.loads.map((l) => (l.hueDeviceId === id ? { ...l, ...patch } : l)) }));
+  const addLoad = (id: string, groupKey: string | null = null) =>
+    edit((d) => (d.loads.some((l) => l.hueDeviceId === id) ? d : { ...d, loads: [...d.loads, newLoad(id, groupKey)] }));
+  const removeLoad = (id: string) => edit((d) => ({ ...d, loads: d.loads.filter((l) => l.hueDeviceId !== id) }));
+  const updateGroup = (key: string, patch: Partial<DraftGroup>) =>
+    edit((d) => ({ ...d, groups: d.groups.map((g) => (g.key === key ? { ...g, ...patch } : g)) }));
+  const deleteGroup = (key: string) =>
+    edit((d) => ({
+      ...d,
+      groups: d.groups.filter((g) => g.key !== key),
+      loads: d.loads.map((l) => (l.groupKey === key ? { ...l, groupKey: null } : l)),
+    }));
+  /** A light is in at most one group: joining this one leaves any other. Not in the scene yet → adds it. */
+  const toggleMember = (key: string, id: string) =>
+    edit((d) => {
+      const load = d.loads.find((l) => l.hueDeviceId === id);
+      if (!load) return { ...d, loads: [...d.loads, newLoad(id, key)] };
+      return { ...d, loads: d.loads.map((l) => (l.hueDeviceId === id ? { ...l, groupKey: l.groupKey === key ? null : key } : l)) };
+    });
+
+  function select(id: string) {
+    setSelectedId(id);
+    // Phones stack the panel under the list: bring it into view if it's below the fold.
+    const panel = panelRef.current;
+    if (panel && window.matchMedia("(max-width: 767px)").matches && panel.getBoundingClientRect().top > window.innerHeight * 0.6) {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      requestAnimationFrame(() => panel.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" }));
+    }
+  }
+
+  // ---- actions ----
+  async function save() {
+    if (!canSave) return;
+    setBusy("save");
+    setError(null);
+    const payload = forSave(draft);
+    try {
+      if (sceneId === null) {
+        const r = await createScene(payload);
+        if (!r.ok) return setError(r.error);
+        setBaseline(draft); // nothing unsaved while the saved scene's page loads
+        setStatus("Scene created");
+        router.replace(`/designer/scenes/${r.value.sceneId}`);
+      } else {
+        const r = await saveScene(sceneId, payload);
+        if (!r.ok) return setError(r.error);
+        // Saving re-creates groups, so their keys change: the saved scene is the new draft.
+        const saved = toDraft(r.value);
+        setBaseline(saved);
+        setDraft(saved);
+        setLocked(r.value.isLocked);
+        setStatus("Changes saved");
+      }
+    } catch {
+      setError("Couldn't save the scene. Check your connection and try again.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function toggleLock() {
+    if (sceneId === null || busy) return;
+    const next = !locked;
+    if (next && dirty) return setError("Save or revert your changes before locking the scene.");
+    setBusy("lock");
+    setError(null);
+    try {
+      const r = await setSceneLocked(sceneId, next);
+      if (!r.ok) return setError(r.error);
+      setLocked(next);
+      setStatus(next ? "Scene locked" : "Scene unlocked");
+    } catch {
+      setError(`Couldn't ${next ? "lock" : "unlock"} the scene. Try again.`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function revert() {
+    setDraft(baseline);
+    setError(null);
+    setStatus("Changes reverted");
+  }
+
+  /** Off and back twice via sendOps (the simulator ignores Hue's alert), ending where it started. */
+  async function blink(id: string) {
+    if (blinking) return;
+    setBlinking(id);
+    setPreviewError(null);
+    const { sendOps: send, snapshot: snap } = bridgeRef.current;
+    const restore = preview ? draftLightOp(draft, lights, id) : restoreOp(id, snap.lights[id]?.target ?? snap.lights[id]?.state);
+    const steps = blinkSteps(id, restore);
+    for (let i = 0; i < steps.length; i++) {
+      if (!(await send(steps[i]))) {
+        // Best effort to put it back, then report.
+        await send([restore]);
+        setPreviewError("Blink didn't reach the light. Check the bridge and try again.");
+        break;
+      }
+      if (i < steps.length - 1) await sleep(BLINK_STEP_MS);
+    }
+    setBlinking(null);
+  }
+
+  const selectedLight = lights.find((l) => l.hueDeviceId === selectedId) ?? null;
+  const selectedLoad = draft.loads.find((l) => l.hueDeviceId === selectedId) ?? null;
+  const title = draft.name.trim() || baseline.name.trim() || "New scene";
+  const message = error ?? previewError;
+
+  return (
+    <main className="mx-auto flex w-full max-w-[1400px] flex-col gap-4">
+      <header className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <Link
+            href="/designer"
+            aria-label="Back to scenes"
+            onNavigate={(e) => {
+              if (dirty) {
+                e.preventDefault();
+                setConfirm({ kind: "leave" });
+              }
+            }}
+            className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-full hover:bg-white/[0.06]"
+          >
+            <ChevronLeft className="size-6" />
+          </Link>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="min-w-0 truncate text-[24px] font-bold tracking-[-0.01em] sm:text-[28px]">{title}</h1>
+            {dirty && (
+              <span className="shrink-0 rounded-full bg-amber-soft px-2.5 py-1 text-[12px] font-semibold text-amber-foreground">Unsaved changes</span>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex items-center justify-between gap-3 sm:mr-1 sm:justify-start">
+            <div className="flex min-w-0 flex-col">
+              <span id="preview-label" className="text-[15px] font-semibold">
+                Preview on lights
+              </span>
+              <BridgePicker />
+            </div>
+            <Switch
+              checked={preview}
+              onChange={(on) => {
+                setPreview(on);
+                if (!on) setPreviewError(null);
+              }}
+              label="Preview on lights"
+            />
+          </div>
+          <div className="flex gap-2 *:flex-1 sm:*:flex-none">
+          <button type="button" onClick={revert} disabled={!dirty || readOnly} className={pillButton}>
+            <RotateCcw className="size-4" /> Revert
+          </button>
+          {/* When locked, Unlock lives in the notice below. */}
+          {sceneId !== null && !locked && (
+            <button type="button" onClick={toggleLock} disabled={busy !== null} aria-busy={busy === "lock"} className={pillButton}>
+              <Lock className="size-4" /> Lock
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={save}
+            disabled={!canSave}
+            aria-busy={busy === "save"}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-cta px-5 text-[15px] font-semibold text-cta-foreground transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Save className="size-4" />
+            {busy === "save" ? "Saving" : sceneId === null ? "Create scene" : "Save"}
+          </button>
+          </div>
+        </div>
+        <p role="status" className="sr-only">
+          {status}
+        </p>
+      </header>
+
+      {locked && (
+        <div className="flex flex-col gap-3 rounded-[24px] bg-card p-5 ring-1 ring-white/10 sm:flex-row sm:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-white/8">
+              <Lock aria-hidden className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[17px] font-bold">Locked. Unlock to edit.</p>
+              <p className="text-[13px] text-muted-foreground">You can still preview it and blink lights.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={toggleLock}
+            disabled={busy !== null}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-cta px-5 text-[15px] font-semibold text-cta-foreground hover:bg-white disabled:opacity-40"
+          >
+            <LockOpen className="size-4" /> Unlock
+          </button>
+        </div>
+      )}
+
+      {message && (
+        <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-[14px] text-danger">
+          {message}
+        </p>
+      )}
+
+      <div className="grid gap-4 md:grid-cols-2 md:items-start lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.15fr)_minmax(0,1fr)]">
+        <div className="min-w-0 md:col-start-1 md:row-start-1">
+          <LightList
+            lights={lights}
+            loads={draft.loads}
+            groups={draft.groups}
+            selectedId={selectedId}
+            readOnly={readOnly}
+            onSelect={select}
+            onAdd={(id) => {
+              addLoad(id);
+              setSelectedId(id);
+            }}
+            onToggle={(id, isOn) => updateLoad(id, { isOn })}
+          />
+        </div>
+
+        <div ref={panelRef} className="min-w-0 scroll-mt-4 md:col-start-2 md:row-start-1 lg:sticky lg:top-4 lg:col-start-3">
+          <LightPanel
+            key={selectedId ?? "none"}
+            light={selectedLight}
+            load={selectedLoad}
+            groups={draft.groups}
+            readOnly={readOnly}
+            blinking={blinking !== null}
+            onChange={(patch) => selectedId && updateLoad(selectedId, patch)}
+            onAdd={() => selectedId && addLoad(selectedId)}
+            onRemove={() => selectedId && removeLoad(selectedId)}
+            onBlink={() => selectedId && blink(selectedId)}
+          />
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4 md:col-span-2 lg:col-span-1 lg:col-start-2 lg:row-start-1">
+          <GroupsPanel
+            groups={draft.groups}
+            loads={draft.loads}
+            lights={lights}
+            errors={errors.groups}
+            readOnly={readOnly}
+            onCreate={(name, color, brightness) => edit((d) => ({ ...d, groups: [...d.groups, newGroup(name, color, brightness)] }))}
+            onChange={updateGroup}
+            onDelete={(group) => setConfirm({ kind: "group", group })}
+            onToggleMember={toggleMember}
+          />
+          <SceneDetails
+            name={draft.name}
+            description={draft.description}
+            nameError={errors.name}
+            descriptionError={errors.description}
+            readOnly={readOnly}
+            onChange={(patch) => edit((d) => ({ ...d, ...patch }))}
+          />
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={confirm?.kind === "leave"}
+        title="Leave without saving?"
+        confirmLabel="Leave"
+        cancelLabel="Keep editing"
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          setConfirm(null);
+          router.push("/designer");
+        }}
+      >
+        Your changes to {title} will be lost.
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={confirm?.kind === "group"}
+        title={`Delete the ${confirm?.kind === "group" ? confirm.group.name.trim() || "Unnamed" : ""} group?`}
+        confirmLabel="Delete group"
+        onCancel={() => setConfirm(null)}
+        onConfirm={() => {
+          if (confirm?.kind === "group") deleteGroup(confirm.group.key);
+          setConfirm(null);
+        }}
+      >
+        {confirm?.kind === "group" && <GroupDeleteBody group={confirm.group} loads={draft.loads} />}
+      </ConfirmDialog>
+    </main>
+  );
+}
+
+function GroupDeleteBody({ group, loads }: { group: DraftGroup; loads: DraftLoad[] }) {
+  const n = loads.filter((l) => l.groupKey === group.key).length;
+  return n === 0 ? (
+    <>It has no lights. Nothing else changes.</>
+  ) : (
+    <>Its {n === 1 ? "light stays" : `${n} lights stay`} in the scene without a group.</>
+  );
+}

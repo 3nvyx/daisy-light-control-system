@@ -96,6 +96,9 @@ export type DesignerClient = {
   scenes: ClientAssignment[];
 };
 
+/** A Hue bridge the designer can preview on, and the clients who own a bridge at that address. */
+export type DesignerBridge = { address: string; clients: string[] };
+
 export type ActionResult<T = null> = { ok: true; value: T } | { ok: false; error: string };
 
 /**
