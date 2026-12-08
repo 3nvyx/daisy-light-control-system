@@ -6,8 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { activateScene, deactivateScene, toggleFavorite } from "@/app/(client)/actions";
 import { useBridge } from "@/components/bridge-provider";
 import { BridgeErrorCard } from "@/components/bridge-status";
-import { fadeIsRunning } from "@/components/fade-progress";
-import { useClientValue, useNow } from "@/components/hooks";
+import { useClientValue } from "@/components/hooks";
 import type { SceneCard } from "@/lib/client-data";
 import { cn } from "@/lib/utils";
 
@@ -88,8 +87,6 @@ export function HomeScreen({ bridge, scenes }: Props) {
   const [flash, setFlash] = useState<number | null>(null);
   const [show, setShow] = useState<Show>("all");
   const [sort, setSort] = useState<Sort>("favourites");
-  const now = useNow(!!current.fade, 500);
-  const fade = fadeIsRunning(current.fade, now) ? current.fade : null;
   const activeAt = useClientValue(
     () => (current.activatedAt ? new Date(current.activatedAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : null),
     null,
@@ -194,29 +191,19 @@ export function HomeScreen({ bridge, scenes }: Props) {
         <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
           {list.map((s) => {
             const active = current.activeSceneId === s.sceneId;
-            const fadingThis = fade?.sceneId === s.sceneId;
             const fav = favorites.get(s.sceneId);
-            const sending = busy === s.sceneId;
             return (
               <li key={s.sceneId} className="relative">
                 <Link
                   href={`/scenes/${s.sceneId}`}
                   style={{ backgroundImage: s.swatch }}
-                  className={cn(
-                    "relative flex aspect-[4/5] w-full flex-col justify-end overflow-hidden rounded-[24px] p-4 text-white transition-transform duration-150 ease-out active:scale-[0.98] sm:aspect-[4/3]",
-                    active && "ring-2 ring-white ring-offset-[3px] ring-offset-background",
-                  )}
+                  className="relative flex aspect-[4/5] w-full flex-col justify-end overflow-hidden rounded-[24px] p-4 text-white transition-transform duration-150 ease-out active:scale-[0.98] sm:aspect-[4/3]"
                 >
                   <span aria-hidden className={cn("absolute inset-0", SCRIM)} />
                   <span className="relative line-clamp-2 pr-14 text-[19px] font-bold leading-[1.15] tracking-[-0.01em] [overflow-wrap:anywhere]">{s.name}</span>
                   <span className="relative mt-0.5 block truncate pr-14 text-[13px] font-medium text-white">{plural(s.lightCount, "light")}</span>
                   {active && activeAt && <span className="sr-only">, active since {activeAt}</span>}
                 </Link>
-                {(active || sending) && (
-                  <span className="pointer-events-none absolute left-3 top-3 rounded-full bg-white px-2.5 py-1 text-[12px] font-bold text-black">
-                    {sending ? "Sending…" : fadingThis ? "Fading in" : "Active"}
-                  </span>
-                )}
                 <button
                   type="button"
                   onClick={() => star(s.sceneId)}

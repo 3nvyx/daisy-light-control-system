@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DaisyLogo } from "@/components/daisy-logo";
 import { SignOutButton } from "@/components/sign-out-button";
 import { cn } from "@/lib/utils";
@@ -101,11 +101,49 @@ function MenuDrawer({ account }: { account: Account }) {
   );
 }
 
+/** True while the user is scrolling down past the top bar; false near the top or as soon as they scroll back up. */
+function useHideOnScroll(offset = 64, threshold = 6) {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY;
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const y = window.scrollY;
+        const dy = y - last;
+        if (y <= offset) {
+          setHidden(false);
+          last = y;
+        } else if (Math.abs(dy) >= threshold) {
+          setHidden(dy > 0);
+          last = y;
+        }
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [offset, threshold]);
+  return hidden;
+}
+
 /** Client app shell: a top bar with a menu button and the logo. Everything else lives on one page, so there is no page nav. */
 export function AppShell({ account, children }: { account: Account | null; children: React.ReactNode }) {
+  const hidden = useHideOnScroll();
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-background">
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-background/85 backdrop-blur-xl">
+      {/* Slides up out of view while scrolling down, back on scroll up. Keyboard focus inside always brings it back. */}
+      <header
+        data-hidden={hidden || undefined}
+        className={cn(
+          "sticky top-0 z-30 border-b border-white/[0.06] bg-background/85 backdrop-blur-xl transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none",
+          hidden && "-translate-y-full focus-within:translate-y-0",
+        )}
+      >
         <div className="mx-auto flex h-16 w-full max-w-[1180px] items-center gap-2 px-4 sm:px-6 lg:px-10">
           {account && <MenuDrawer account={account} />}
           <Link href="/home" aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
