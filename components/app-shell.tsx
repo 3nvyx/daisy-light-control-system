@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X } from "lucide-react";
+import { ArrowLeftRight, Menu, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DaisyLogo } from "@/components/daisy-logo";
 import { SignOutButton } from "@/components/sign-out-button";
+import type { Role } from "@/lib/demo-accounts";
 import { cn } from "@/lib/utils";
 
 type Account = { firstName: string; lastName: string; email: string };
@@ -131,6 +132,24 @@ function MenuDrawer({ account, links = [] }: { account: Account; links?: ShellLi
   );
 }
 
+/** For an account with both roles: goes to the other role's pages. See app/api/switch-role. */
+function SwitchRoleButton({ to }: { to: Role }) {
+  return (
+    <form method="post" action="/api/switch-role" className="ml-auto">
+      <button
+        type="submit"
+        className="flex h-11 items-center gap-2 rounded-full bg-card px-4 text-[14px] font-semibold ring-1 ring-white/[0.08] transition-colors hover:bg-card-raised"
+      >
+        <ArrowLeftRight aria-hidden className="size-4" />
+        <span>
+          Switch to{" "}
+          {to === "designer" ? "designer" : "operator"}
+        </span>
+      </button>
+    </form>
+  );
+}
+
 /**
  * True after the user scrolls down, false as soon as they scroll back up.
  * Reads the gesture itself (wheel, trackpad, touch swipe) as well as the scroll position, because
@@ -211,6 +230,7 @@ export function AppShell({
   children,
   links,
   homeHref = "/home",
+  switchTo,
 }: {
   account: Account | null;
   children: React.ReactNode;
@@ -218,6 +238,8 @@ export function AppShell({
   links?: ShellLink[];
   /** Where the logo goes. */
   homeHref?: string;
+  /** Shows the Switch button, to this role. Only for an account that has both. */
+  switchTo?: Role;
 }) {
   const hidden = useHideOnScroll();
   return (
@@ -241,6 +263,7 @@ export function AppShell({
             <Link href={homeHref} aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
               <DaisyLogo />
             </Link>
+            {account && switchTo && <SwitchRoleButton to={switchTo} />}
           </div>
         </div>
       </header>
