@@ -126,6 +126,11 @@ export function LightPanel({
               <ColorPalette
                 value={look.color}
                 onChange={(color) => onChange({ color })}
+                // Cancelling the custom picker hands the light back its own colour, or its group's (null).
+                snapshot={() => {
+                  const before = load?.color ?? null;
+                  return () => onChange({ color: before });
+                }}
                 label={`${light.name} colour`}
                 disabled={readOnly}
               />

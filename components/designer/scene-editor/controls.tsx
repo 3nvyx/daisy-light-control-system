@@ -39,9 +39,17 @@ export function Switch({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cn("flex h-11 w-[60px] shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-45", className)}
+      className={cn(
+        "flex h-11 w-[60px] shrink-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-45",
+        className,
+      )}
     >
-      <span className={cn("flex h-[30px] w-[52px] items-center rounded-full p-[3px] transition-colors", checked ? "bg-white" : "bg-white/12 ring-1 ring-white/25")}>
+      <span
+        className={cn(
+          "flex h-[30px] w-[52px] items-center rounded-full p-[3px] transition-colors",
+          checked ? "bg-white" : "bg-white/12 ring-1 ring-white/25",
+        )}
+      >
         <span
           className={cn(
             "size-6 rounded-full shadow transition-transform duration-200 motion-reduce:transition-none",
@@ -75,13 +83,14 @@ export function Card({
   id: string;
   /** Its selection is what the editor card on the right shows: drawn with a white ring. */
   active?: boolean;
-  /** A tap anywhere on the card (not in a dialog opened from it) makes it the active card. */
+  /** A tap anywhere on the card (not its action button or a dialog opened from it) makes it the active card. */
   onActivate?: () => void;
 }) {
   return (
     <section
       aria-labelledby={id}
-      onClick={onActivate && ((e) => !(e.target as Element).closest("dialog") && onActivate())}
+      // Not from a dialog opened from the card, nor from the card's own + (it opens a dialog of its own).
+      onClick={onActivate && ((e) => !(e.target as Element).closest("dialog, [data-card-action]") && onActivate())}
       className={cn(
         "min-w-0 rounded-[24px] bg-card p-5 ring-white transition-shadow duration-200 motion-reduce:transition-none",
         active ? "ring-2" : "ring-0",
@@ -95,7 +104,7 @@ export function Card({
           </h2>
           {subtitle && <div className="text-[13px] text-muted-foreground">{subtitle}</div>}
         </div>
-        {action}
+        {action && <div data-card-action>{action}</div>}
       </div>
       {children}
     </section>

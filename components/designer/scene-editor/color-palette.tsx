@@ -45,6 +45,7 @@ const ROWS: Swatch[][] = [
   HUES.map(([n, , , pale]) => ({ hex: pale, name: `Pale ${n}` })),
 ];
 const PALETTE = new Set(ROWS.flat().map((s) => s.hex));
+const COLS = 8;
 
 // ---- Custom colours: kept in localStorage, newest first ----
 
@@ -101,64 +102,109 @@ export function ColorPalette({
   onChange,
   label,
   disabled,
+  snapshot,
 }: {
   value: string;
   onChange: (hex: string) => void;
   /** What the colour is for, e.g. "Pendant L colour". */
   label: string;
   disabled?: boolean;
+  /**
+   * Called as the custom picker opens; returns how to put things back if it's cancelled (the picker previews live).
+   * Default: the colour it opened with. A light passes its own, so Cancel can hand it back to its group's colour.
+   */
+  snapshot?: () => () => void;
 }) {
   const id = useId();
-  const [picking, setPicking] = useState(false);
+  // While the custom picker is open: how to undo its live preview.
+  const [picking, setPicking] = useState<{ restore: () => void } | null>(null);
   const custom = useSyncExternalStore(subscribe, readCustom, () => NONE);
   const current = value.toUpperCase();
   // A colour that's neither a swatch nor saved yet (e.g. from an older scene) still shows, selected, at the front.
   const customRow = PALETTE.has(current) || custom.includes(current) ? custom : [current, ...custom];
 
-  const swatch = ({ hex, name }: Swatch) => {
-    const selected = hex === current;
-    return (
-      <button
-        key={hex}
-        type="button"
-        role="radio"
-        aria-checked={selected}
-        aria-label={name}
-        disabled={disabled}
-        onClick={() => onChange(hex)}
-        className="group flex aspect-square min-w-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-45"
-      >
-        <span
-          aria-hidden
-          className={cn(
-            "flex size-full max-h-9 max-w-9 items-center justify-center rounded-full ring-1 ring-inset ring-white/15 transition-transform duration-150 group-hover:scale-110 group-active:scale-95 motion-reduce:transition-none",
-            selected && "ring-2 ring-white ring-offset-2 ring-offset-card",
-          )}
-          style={{ backgroundColor: hex }}
+  /**
+   * A set of swatches as one radio group: one tab stop (the chosen swatch, else the first), arrow keys move and
+   * choose within it, eight to a row.
+   */
+  const radios = (list: Swatch[], groupLabel: string, rows: Swatch[][] | null) => {
+    const tabbable = Math.max(
+      0,
+      list.findIndex((s) => s.hex === current),
+    );
+    const onKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, i: number) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLS, ArrowUp: -COLS }[e.key];
+      const next = step !== undefined ? i + step : e.key === "Home" ? 0 : e.key === "End" ? list.length - 1 : null;
+      if (next === null) return;
+      e.preventDefault();
+      if (next < 0 || next >= list.length) return;
+      onChange(list[next].hex);
+      const group = e.currentTarget.closest("[role=radiogroup]");
+      group?.querySelectorAll<HTMLButtonElement>("[role=radio]")[next]?.focus();
+    };
+    const swatch = ({ hex, name }: Swatch, i: number) => {
+      const selected = hex === current;
+      return (
+        <button
+          key={hex}
+          type="button"
+          role="radio"
+          aria-checked={selected}
+          aria-label={name}
+          tabIndex={i === tabbable ? 0 : -1}
+          disabled={disabled}
+          onClick={() => onChange(hex)}
+          onKeyDown={(e) => onKeyDown(e, i)}
+          className="group flex aspect-square min-w-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-45"
         >
-          {selected && <Check className={cn("size-4", isLight(hex) ? "text-black/75" : "text-white")} strokeWidth={3} />}
-        </span>
-      </button>
+          <span
+            aria-hidden
+            className={cn(
+              "flex size-full max-h-9 max-w-9 items-center justify-center rounded-full ring-1 ring-inset ring-white/15 transition-transform duration-150 group-hover:scale-110 group-active:scale-95 motion-reduce:transition-none",
+              selected && "ring-2 ring-white ring-offset-2 ring-offset-card",
+            )}
+            style={{ backgroundColor: hex }}
+          >
+            {selected && <Check className={cn("size-4", isLight(hex) ? "text-black/75" : "text-white")} strokeWidth={3} />}
+          </span>
+        </button>
+      );
+    };
+    // The palette is its rows of eight; the custom colours sit in the grid row they share with the + (display:
+    // contents keeps the + out of the radio group without leaving the grid).
+    return rows ? (
+      <div role="radiogroup" aria-label={groupLabel} className="flex flex-col gap-1.5">
+        {rows.map((row, r) => (
+          <div key={r} className="grid grid-cols-8 gap-1.5">
+            {row.map((s, c) => swatch(s, r * COLS + c))}
+          </div>
+        ))}
+      </div>
+    ) : (
+      <div role="radiogroup" aria-label={groupLabel} className="contents">
+        {list.map(swatch)}
+      </div>
     );
   };
 
   return (
-    <div role="radiogroup" aria-label={label} className="flex flex-col gap-1.5">
-      {ROWS.map((row, i) => (
-        <div key={i} className="grid grid-cols-8 gap-1.5">
-          {row.map(swatch)}
-        </div>
-      ))}
+    <div className="flex flex-col gap-1.5">
+      {radios(ROWS.flat(), label, ROWS)}
 
       <p id={`${id}-custom`} className="mt-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
         Custom
       </p>
-      <div role="group" aria-labelledby={`${id}-custom`} className="grid grid-cols-8 gap-1.5">
-        {customRow.map((hex) => swatch({ hex, name: `Custom ${hex}` }))}
+      <div className="grid grid-cols-8 gap-1.5">
+        {customRow.length > 0 &&
+          radios(
+            customRow.map((hex) => ({ hex, name: hex })),
+            `${label}, custom`,
+            null,
+          )}
         <button
           type="button"
           disabled={disabled}
-          onClick={() => setPicking(true)}
+          onClick={() => setPicking({ restore: snapshot?.() ?? (() => onChange(current)) })}
           aria-label="Add a custom colour"
           className="group flex aspect-square min-w-0 items-center justify-center rounded-full disabled:cursor-not-allowed disabled:opacity-45"
         >
@@ -172,13 +218,13 @@ export function ColorPalette({
           initial={current}
           onPreview={onChange}
           onCancel={() => {
-            onChange(current);
-            setPicking(false);
+            picking.restore();
+            setPicking(null);
           }}
           onAdd={(hex) => {
             saveCustom(hex);
             onChange(hex);
-            setPicking(false);
+            setPicking(null);
           }}
         />
       )}

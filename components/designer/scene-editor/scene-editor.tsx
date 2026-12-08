@@ -211,8 +211,10 @@ export function SceneEditor({
     setSelectedKey((k) => k ?? (lights.find((l) => draft.loads.some((d) => loadKey(d) === l.key)) ?? lights[0])?.key ?? null);
   }
   function activateGroups() {
-    const last = draft.groups.find((g) => g.key === lastGroup.current) ?? draft.groups[0];
-    setSelectedGroup((g) => g ?? last?.key ?? null);
+    const has = (key: string | null) => !!key && draft.groups.some((g) => g.key === key);
+    const fallback = has(lastGroup.current) ? lastGroup.current : (draft.groups[0]?.key ?? null);
+    // A group a row tap just picked wins; a key left from a group that's gone (Revert, Save) doesn't.
+    setSelectedGroup((g) => (g && (has(g) || g === lastGroup.current) ? g : fallback));
   }
   function revealPanel() {
     // Phones stack the panel under the list: bring it into view if it's below the fold.
@@ -248,8 +250,12 @@ export function SceneEditor({
         // Saving re-creates groups, so their keys change: the saved scene is the new draft.
         const saved = toDraft(r.value);
         // Saving gives groups new keys: keep the same group open (groups keep their order).
-        const groupIndex = draft.groups.findIndex((g) => g.key === selectedGroup);
-        setSelectedGroup(groupIndex >= 0 ? (saved.groups[groupIndex]?.key ?? null) : null);
+        const remap = (key: string | null) => {
+          const i = draft.groups.findIndex((g) => g.key === key);
+          return i >= 0 ? (saved.groups[i]?.key ?? null) : null;
+        };
+        setSelectedGroup(remap(selectedGroup));
+        lastGroup.current = remap(lastGroup.current);
         setBaseline(saved);
         setDraft(saved);
         setLocked(r.value.isLocked);
@@ -285,6 +291,8 @@ export function SceneEditor({
 
   function revert() {
     setDraft(baseline);
+    // A group made since the last save is gone: show the light again.
+    if (selectedGroup && !baseline.groups.some((g) => g.key === selectedGroup)) setSelectedGroup(null);
     setError(null);
     setStatus("Changes reverted");
   }

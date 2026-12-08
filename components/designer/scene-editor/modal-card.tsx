@@ -37,6 +37,9 @@ export function ModalCard({
 }) {
   const id = useId();
   const ref = useRef<HTMLDialogElement>(null);
+  // A drag that starts in the card (the hue bar, the shade area) and ends on the blurred page also clicks the
+  // dialog itself: only a press that started on the page closes it.
+  const pressedOutside = useRef(false);
 
   useEffect(() => {
     const d = ref.current;
@@ -72,7 +75,8 @@ export function ModalCard({
         e.preventDefault();
         onClose();
       }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onPointerDown={(e) => (pressedOutside.current = e.target === e.currentTarget)}
+      onClick={(e) => e.target === e.currentTarget && pressedOutside.current && onClose()}
       style={{ width: `min(${width}, calc(100vw - 2rem))` }}
       className="m-auto max-h-[calc(100dvh-2rem)] overflow-hidden rounded-[28px] bg-popover p-0 text-foreground shadow-[0_24px_80px_rgba(0,0,0,0.7)] outline-none ring-1 ring-white/10 backdrop:bg-black/40 backdrop:backdrop-blur-md"
     >
