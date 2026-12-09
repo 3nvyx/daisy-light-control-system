@@ -189,7 +189,7 @@ export function LightList({
           onClose={() => setPicking(false)}
           onApply={(add, remove) => {
             setPicking(false);
-            if (add.length > 0) setQuery(""); // the first new light is selected: don't leave a search hiding it
+            setQuery(""); // the selection may move to another light: don't leave a search hiding it
             onSetLights(add, remove);
           }}
         />

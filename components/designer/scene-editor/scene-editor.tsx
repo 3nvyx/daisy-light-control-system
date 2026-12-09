@@ -109,8 +109,12 @@ export function SceneEditor({
 
   // The live bridges change on every light update; read snapshots through a ref so effects don't re-run.
   const liveRef = useRef(live);
+  // The draft and whether it is previewed, as of the last render: a blink in flight ends on these, not on the
+  // ones it started with.
+  const sceneRef = useRef({ draft, preview });
   useEffect(() => {
     liveRef.current = live;
+    sceneRef.current = { draft, preview };
   });
 
   // Preview on lights: the whole draft, debounced, no fade. Each bridge gets only its own lights' ops.
@@ -324,11 +328,14 @@ export function SceneEditor({
     const send = (ops: HueOp[]) => sendTo(address, ops);
     const snap = liveRef.current.snapshotOf(address);
     const restore = preview ? draftLightOp(draft, lights, key) : restoreOp(id, snap.lights[id]?.target ?? snap.lights[id]?.state);
+    // Where the light should end up. An edit made while it blinks (the light removed, dimmed, switched off) is
+    // previewed straight away, so the blink must end on the draft as it is then, not undo that edit.
+    const settle = () => (sceneRef.current.preview ? draftLightOp(sceneRef.current.draft, lights, key) : restore);
     const steps = blinkSteps(id, restore);
     for (let i = 0; i < steps.length; i++) {
-      if (!(await send(steps[i]))) {
+      if (!(await send(i === steps.length - 1 ? [settle()] : steps[i]))) {
         // Best effort to put it back, then report.
-        await send([restore]);
+        await send([settle()]);
         setPreviewError("Blink didn't reach the light. Check the bridge and try again.");
         break;
       }
