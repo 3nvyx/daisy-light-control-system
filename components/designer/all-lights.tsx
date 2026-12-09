@@ -4,6 +4,7 @@ import { Moon, Sun } from "lucide-react";
 import { useState } from "react";
 import { liveBridgeKey } from "@/components/bridge-provider";
 import { useBridgeTarget, useLiveBridges } from "@/components/designer/bridge-target";
+import { forgetSceneOn } from "@/components/designer/scene-switch";
 import { buildAllOffOps, buildAllOnOps } from "@/lib/scene";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +38,8 @@ export function AllLightsButtons({ onError }: { onError: (message: string | null
           const targets = [...new Map(selected.map((b) => [liveBridgeKey(b.address), b])).values()];
           const results = await Promise.all(targets.map((b) => sendTo(b.address, ops)));
           const failed = targets.filter((_, i) => !results[i]);
+          const reached = new Set(targets.filter((_, i) => results[i]).map((b) => liveBridgeKey(b.address)));
+          forgetSceneOn(selected.map((b) => b.address).filter((a) => reached.has(liveBridgeKey(a))));
           if (failed.length === targets.length)
             onError(`The lights didn't get that. Check the bridge${targets.length === 1 ? "" : "s"} and try again.`);
           else if (failed.length > 0)

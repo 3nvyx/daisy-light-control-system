@@ -6,7 +6,7 @@ import { cache } from "react";
 import { auth, authConfigured } from "@/lib/auth";
 import { createOperatorClient, ensureDemoSetup, findClientByEmail, findDesignerByEmail } from "@/lib/db/queries";
 import { DEMO_ACCOUNTS, findDemoAccountByEmail, type Role } from "@/lib/demo-accounts";
-import { MODE_COOKIE, parseMode } from "@/lib/mode";
+import { parseRole, ROLE_COOKIE } from "@/lib/role";
 
 /**
  * `role` is the mode the account is in now (the Designer / Operator switch in the menu); `homeRole` is the
@@ -36,7 +36,7 @@ export const getSessionAccount = cache(async (): Promise<SessionAccount | null> 
   if (!email) return null;
   const [home, jar] = await Promise.all([homeAccount(email), cookies()]);
   if (!home) return null;
-  const mode = parseMode(jar.get(MODE_COOKIE)?.value);
+  const mode = parseRole(jar.get(ROLE_COOKIE)?.value);
   return { role: mode ?? home.role, homeRole: home.role, name: home.name, email: home.email };
 });
 

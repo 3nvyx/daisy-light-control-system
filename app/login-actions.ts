@@ -5,11 +5,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { authConfigured, googleConfigured, signIn, signOut } from "@/lib/auth";
 import { findDemoAccount, homeFor } from "@/lib/demo-accounts";
-import { MODE_COOKIE } from "@/lib/mode";
+import { ROLE_COOKIE } from "@/lib/role";
 
 /** Each sign-in and sign-out starts in the account's own role, not the last person's Designer / Operator mode. */
 async function clearMode() {
-  (await cookies()).delete(MODE_COOKIE);
+  (await cookies()).delete(ROLE_COOKIE);
 }
 
 /** Real Google sign-in. Lands on "/", which sends designers to /designer and clients to /home. */

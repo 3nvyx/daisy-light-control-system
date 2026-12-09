@@ -4,8 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Lightbulb, Menu, Palette, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useFormStatus } from "react-dom";
-import { switchMode } from "@/app/mode-actions";
 import { DaisyLogo } from "@/components/daisy-logo";
 import { SignOutButton } from "@/components/sign-out-button";
 import type { Role } from "@/lib/demo-accounts";
@@ -49,19 +47,16 @@ const MODES: { value: Role; label: string; Icon: typeof Palette }[] = [
 ];
 
 function ModeButton({ value, label, Icon, current }: (typeof MODES)[number] & { current: boolean }) {
-  const { pending, data } = useFormStatus();
-  const switching = pending && data?.get("mode") === value;
   return (
     <button
       type="submit"
-      name="mode"
+      name="role"
       value={value}
       aria-pressed={current}
-      disabled={current || pending}
+      disabled={current}
       className={cn(
         "flex h-11 flex-1 items-center justify-center gap-2 rounded-xl text-[14px] font-semibold transition-colors disabled:cursor-default",
         current ? "bg-white text-black" : "text-foreground hover:bg-white/[0.08]",
-        switching && "animate-pulse",
       )}
     >
       <Icon aria-hidden className="size-4" />
@@ -70,10 +65,13 @@ function ModeButton({ value, label, Icon, current }: (typeof MODES)[number] & { 
   );
 }
 
-/** Designer / Operator switch: every account can use either mode. Opens that mode's home. */
+/**
+ * Operator / Designer switch: every account can use either mode. A plain form post to app/api/switch-role, so the
+ * browser's "unsaved changes" warning comes first and that mode's home loads fresh.
+ */
 function ModeSwitch({ mode }: { mode: Role }) {
   return (
-    <form action={switchMode}>
+    <form method="post" action="/api/switch-role">
       <p id="mode-label" className="mb-2 px-1 text-[13px] font-semibold text-muted-foreground">
         Mode
       </p>
