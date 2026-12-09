@@ -123,8 +123,7 @@ const SEVERITY = ["Unreachable", "Connecting", "Connected"];
  */
 function shownStatus(state: ControllerState): BridgeStatus | null {
   if (state === SERVER_STATE) return null;
-  const status = bridgeStatusOf(state);
-  return status.label === "Simulated" ? null : status;
+  return !state.error && state.mode === "simulated" ? null : bridgeStatusOf(state);
 }
 
 /**

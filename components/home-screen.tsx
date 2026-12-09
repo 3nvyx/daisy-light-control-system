@@ -90,7 +90,7 @@ export function HomeScreen({ bridge, scenes }: Props) {
   const allOn = scenes.find((s) => s.isDefault && s.name === "All On");
   const allOff = scenes.find((s) => s.isDefault && s.name === "All Off");
   const q = query.trim().toLowerCase();
-  // Every scene in display order. All On stacks them in this order, so the last card wins on shared lights.
+  // Every assigned scene, in display order.
   const ordered = scenes
     .filter((s) => !s.isDefault)
     .sort(
@@ -116,7 +116,7 @@ export function HomeScreen({ bridge, scenes }: Props) {
     if (!ok) setFavorites((m) => new Map(m).set(sceneId, !next));
   }
 
-  /** One press, one command: All On turns every scene on, All Off turns every scene off. Pressing inverts the colours. */
+  /** One press, one command: All On sets every light full brightness, near-white; All Off turns every light off. Pressing inverts the colours. */
   const allButton = (scene: SceneCard | undefined, label: string, Icon: typeof Sun) => {
     if (!scene) return null;
     const inverted = busy === scene.sceneId || flash === scene.sceneId;
@@ -131,7 +131,7 @@ export function HomeScreen({ bridge, scenes }: Props) {
           void (async () => {
             setBusy(scene.sceneId);
             setMessage(null);
-            setMessage(await setAll(scene.sceneId, scene === allOn, scene.transitionTime, ordered.map((s) => s.sceneId)));
+            setMessage(await setAll(scene.sceneId, scene.transitionTime));
             setBusy(null);
           })();
         }}
@@ -162,8 +162,8 @@ export function HomeScreen({ bridge, scenes }: Props) {
           <h2 id="scenes-title" className="mr-auto text-[22px] font-bold tracking-[-0.01em]">
             Scenes
           </h2>
-          {/* All On / All Off only mean something once the designer has assigned a scene. */}
-          {ordered.length > 0 && (allOn || allOff) && (
+          {/* The Default Scenes are always available, even before the designer assigns any scene. */}
+          {(allOn || allOff) && (
             <div role="group" aria-label="All lights" className="flex gap-1.5">
               {allButton(allOn, "All On", Sun)}
               {allButton(allOff, "All Off", Moon)}

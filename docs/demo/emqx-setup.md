@@ -61,7 +61,7 @@ NEXT_PUBLIC_BRIDGE_ID=daisy-demo-01
    {"id":"t1","ops":[{"path":"/lights/1/state","body":{"on":true,"bri":254,"hue":0,"sat":254,"transitiontime":30}}]}
    ```
    Pendant L should fade to red over 3 seconds.
-4. Open the website. The "Simulated" badge should disappear once the bridge is heard.
+4. Open the website. The "Emulator (ESP32)" badge should change to "Connected" once the bridge is heard.
 
 ## Not yet confirmed on Serverless
 - Retained messages and Last Will.

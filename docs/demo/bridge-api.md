@@ -103,7 +103,7 @@ The bridge publishes it when a command is applied, when every fade has finished,
 ### Web app connection rules
 - On load, subscribe to `state` and `status`.
 - If no `state` message arrives within **3 s**, or `status` is `"offline"`, switch to **SimulatedBridge**:
-  - show the "Simulated" badge
+  - show the "Emulator (ESP32)" badge
   - keep the on-screen panel working
 - If messages arrive again later, switch back automatically.
 - Mid-session, a gap of more than **6 s** between `state` messages also triggers the switch.

@@ -13,7 +13,6 @@ import {
   buildAllOnOps,
   buildSceneOffOps,
   buildSceneOps,
-  buildStackOps,
   resolveSceneLoads,
   type ResolvedLight,
 } from "@/lib/scene";
@@ -52,17 +51,15 @@ async function resolvedStack(clientId: number, sceneIds: unknown): Promise<Resol
 
 /**
  * Resolves the scene on the server and returns the Hue `cmd` ops for the browser to publish.
- * Scenes stack: turning one on lights only its own lights. All On takes `stack`, the scenes to turn on
- * bottom to top, and lights them all; with no scenes it falls back to every light full white.
+ * An assigned scene lights only its own lights, on top of whatever is already on. A Default Scene covers
+ * every light on the bridge: All On is full brightness, near-white; All Off is every light off.
  */
-export async function activateScene(sceneId: number, transitionSec: number, stack: number[] = []): Promise<CommandResult> {
+export async function activateScene(sceneId: number, transitionSec: number): Promise<CommandResult> {
   const { client, scene } = await assignedScene(sceneId);
   if (!scene) return { ok: false, error: "That scene isn't assigned to you." };
   const t = clampTransition(transitionSec);
   if (scene.isDefault) {
-    if (scene.name === "All Off") return { ok: true, ops: buildAllOffOps(t), sceneName: scene.name, transitionSec: t };
-    const layers = await resolvedStack(client.clientId, stack);
-    const ops = layers.length ? buildStackOps(layers, t) : buildAllOnOps(t);
+    const ops = scene.name === "All Off" ? buildAllOffOps(t) : buildAllOnOps(t);
     return { ok: true, ops, sceneName: scene.name, transitionSec: t };
   }
   const [rows, bridge] = await Promise.all([

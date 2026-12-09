@@ -83,8 +83,11 @@ type BridgeContextValue = ControllerState & {
   current: CurrentScene;
   /** Turns one scene on (to the top of the stack) or off. Resolves to an error message, or null when it worked. */
   setScene: (sceneId: number, on: boolean, transitionSec: number) => Promise<string | null>;
-  /** All On (`on`, with `stack` every scene to turn on, bottom to top; it becomes the active list) or All Off. */
-  setAll: (defaultSceneId: number, on: boolean, transitionSec: number, stack: number[]) => Promise<string | null>;
+  /**
+   * Runs a Default Scene: All On (every light full brightness, near-white) or All Off. Either way every
+   * light now shows the default, not a scene, so the active list is cleared.
+   */
+  setAll: (defaultSceneId: number, transitionSec: number) => Promise<string | null>;
   /**
    * Sends raw Hue ops straight to the lights without touching the client's active scenes.
    * For the designer's "Preview on lights" and Blink. Resolves false if the lights didn't get them.
@@ -205,10 +208,11 @@ export function BridgeProvider({ bridgeId = null, children }: { bridgeId?: strin
   );
 
   const setAll = useCallback(
-    (defaultSceneId: number, on: boolean, transitionSec: number, stack: number[]) =>
+    (defaultSceneId: number, transitionSec: number) =>
       command(controller(), store, {
-        request: () => activateScene(defaultSceneId, transitionSec, on ? stack : []),
-        nextActive: () => (on ? stack : []),
+        // The server picks All On or All Off from the scene itself.
+        request: () => activateScene(defaultSceneId, transitionSec),
+        nextActive: () => [],
       }),
     [controller, store],
   );

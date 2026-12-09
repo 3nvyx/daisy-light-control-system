@@ -18,7 +18,7 @@ import {
   type SceneMeta,
 } from "@/lib/db/designer-queries";
 import { resolveSceneLoads, sceneBanner, sceneSwatch } from "@/lib/scene";
-import { requireDesigner } from "@/lib/session";
+import { designerEmailOf, requireDesigner } from "@/lib/session";
 import { BRIDGE_COOKIE, decodeBridgeCookie } from "./bridge-cookie";
 import {
   lightKey,
@@ -31,10 +31,10 @@ import {
 
 // Server-only getters for the designer pages. Each one checks the caller is the signed-in designer.
 
-/** The signed-in designer's DesignerID. Anyone else is sent to the sign-in page. */
+/** The DesignerID the session works as (designerEmailOf). Anyone not in Designer mode is sent to the sign-in page. */
 export const requireDesignerId = cache(async (): Promise<number> => {
   const account = await requireDesigner();
-  const id = await findDesignerId(account.email);
+  const id = await findDesignerId(designerEmailOf(account));
   if (id === null) redirect("/");
   return id;
 });
