@@ -24,6 +24,12 @@ const PREVIEW_DEBOUNCE_MS = 150;
 const BLINK_STEP_MS = 400;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** The key of the first light, in list order, that is in the scene; null when the scene has no lights. */
+function firstInScene(lights: DesignerLight[], loads: DraftLoad[]): string | null {
+  const inScene = new Set(loads.map(loadKey));
+  return lights.find((l) => inScene.has(l.key))?.key ?? null;
+}
+
 /** What gets sent to the server: trimmed text. */
 const forSave = (d: SceneDraft): SceneDraft => ({
   ...d,
@@ -66,11 +72,8 @@ export function SceneEditor({
   // The saved version this editor is based on; a save is refused if someone saved a newer one.
   const [version, setVersion] = useState(scene?.lastModified);
   // Selection, loads and group members are keyed by light key (bridge address + HueDeviceID), never a bare HueDeviceID.
-  // Starts on the first light in the scene, in list order (bridge, then light), else the first light.
-  const [selectedKey, setSelectedKey] = useState<string | null>(() => {
-    const inScene = new Set(initialDraft.loads.map(loadKey));
-    return (lights.find((l) => inScene.has(l.key)) ?? lights[0])?.key ?? null;
-  });
+  // Only a light in the scene can be selected. Starts on the first one, in list order (bridge, then light).
+  const [selectedKey, setSelectedKey] = useState<string | null>(() => firstInScene(lights, initialDraft.loads));
   // A group open in the editor card on the right instead of the selected light. Null: the light is shown.
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
   // The group last opened, shown again when the groups card is tapped after a light.
@@ -174,8 +177,20 @@ export function SceneEditor({
       });
       return added.length ? { ...d, loads: [...d.loads, ...added] } : d;
     });
-  const addLoad = (key: string) => addLoads([key]);
   const removeLoad = (key: string) => edit((d) => ({ ...d, loads: d.loads.filter((l) => loadKey(l) !== key) }));
+  /** The + picker's result, as one edit: these lights leave the scene and these join it (as addLoads). */
+  function setSceneLights(add: string[], remove: string[]) {
+    const gone = new Set(remove);
+    if (gone.size > 0) {
+      edit((d) => ({ ...d, loads: d.loads.filter((l) => !gone.has(loadKey(l))) }));
+      // The selected light left the list: fall back to the first one still in it (a light being added wins below).
+      if (selectedKey && gone.has(selectedKey)) setSelectedKey(firstInScene(lights, draft.loads.filter((l) => !gone.has(loadKey(l)))));
+    }
+    if (add.length > 0) {
+      addLoads(add);
+      select(add[0]);
+    }
+  }
   const updateGroup = (key: string, patch: Partial<DraftGroup>) =>
     edit((d) => ({ ...d, groups: d.groups.map((g) => (g.key === key ? { ...g, ...patch } : g)) }));
   const deleteGroup = (key: string) =>
@@ -208,7 +223,7 @@ export function SceneEditor({
   // first, and it wins over these fallbacks.
   function activateLights() {
     setSelectedGroup(null);
-    setSelectedKey((k) => k ?? (lights.find((l) => draft.loads.some((d) => loadKey(d) === l.key)) ?? lights[0])?.key ?? null);
+    setSelectedKey((k) => k ?? firstInScene(lights, draft.loads));
   }
   function activateGroups() {
     const has = (key: string | null) => !!key && draft.groups.some((g) => g.key === key);
@@ -293,6 +308,8 @@ export function SceneEditor({
     setDraft(baseline);
     // A group made since the last save is gone: show the light again.
     if (selectedGroup && !baseline.groups.some((g) => g.key === selectedGroup)) setSelectedGroup(null);
+    // So is a light added since: it's no longer in the list, so select the first one that is.
+    if (selectedKey && !baseline.loads.some((l) => loadKey(l) === selectedKey)) setSelectedKey(firstInScene(lights, baseline.loads));
     setError(null);
     setStatus("Changes reverted");
   }
@@ -321,8 +338,9 @@ export function SceneEditor({
   }
 
   const openGroup = (selectedGroup && draft.groups.find((g) => g.key === selectedGroup)) || null;
-  const selectedLight = (selectedKey && lightByKey.get(selectedKey)) || null;
   const selectedLoad = draft.loads.find((l) => loadKey(l) === selectedKey) ?? null;
+  // A light that isn't in the scene is never shown as selected (the list doesn't show it either).
+  const selectedLight = (selectedLoad && selectedKey && lightByKey.get(selectedKey)) || null;
   const title = draft.name.trim() || baseline.name.trim() || "New scene";
   const message = error ?? previewError;
 
@@ -456,16 +474,12 @@ export function SceneEditor({
             onActivate={activateLights}
             readOnly={readOnly}
             onSelect={select}
-            onAdd={(key) => {
-              addLoad(key);
-              setSelectedKey(key);
-              setSelectedGroup(null);
-            }}
-            onAddMany={(keys) => {
-              addLoads(keys);
-              if (keys[0]) select(keys[0]);
-            }}
+            onSetLights={setSceneLights}
             onToggle={(key, isOn) => updateLoad(key, { isOn })}
+            canBlink={hasBridge}
+            blinkingKey={blinking}
+            bridgeError={previewError}
+            onBlink={blink}
             bridgeStatus={live.shownStatusOf}
           />
         </div>
@@ -492,14 +506,20 @@ export function SceneEditor({
             <LightPanel
               key={selectedKey ?? "none"}
               light={selectedLight}
-              load={selectedLoad}
+              load={selectedLight && selectedLoad}
               groups={draft.groups}
               readOnly={readOnly}
               blinking={blinking !== null}
               canBlink={hasBridge}
               onChange={(patch) => selectedKey && updateLoad(selectedKey, patch)}
-              onAdd={() => selectedKey && addLoad(selectedKey)}
-              onRemove={() => selectedKey && removeLoad(selectedKey)}
+              onRemove={() => {
+                if (!selectedKey) return;
+                // The light leaves the list: move the selection to the one after it, else the one before.
+                const listed = lights.filter((l) => draft.loads.some((d) => loadKey(d) === l.key));
+                const i = listed.findIndex((l) => l.key === selectedKey);
+                removeLoad(selectedKey);
+                setSelectedKey((listed[i + 1] ?? listed[i - 1])?.key ?? null);
+              }}
               onBlink={() => selectedKey && blink(selectedKey)}
             />
           )}

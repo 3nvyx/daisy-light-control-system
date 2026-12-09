@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef } from "react";
 
 // The editor's one modal: a card over the blurred page (native <dialog>, so focus trap and Esc come free). Used by
-// Add lights, New group and Custom colour, so every + opens the same way. Mount it to open it; Esc, tapping the
+// the lights picker, New group and Custom colour, so every + opens the same way. Mount it to open it; Esc, tapping the
 // blurred page or Cancel calls onClose. Only the body scrolls: the title and the buttons stay put.
 
 /** The main button in a modal's footer (white). */

@@ -39,7 +39,7 @@ CROSS JOIN (VALUES
   ('Traffic Light', 'Red, yellow and green at full brightness.',       FALSE),
   ('Sunset',        'Red with a softer yellow.',                       FALSE),
   ('Ocean',         'Blue and green with a little white.',             FALSE),
-  ('Rainbow',       'All four colours at full brightness, white off.', FALSE)
+  ('Rainbow',       'All four colours at full brightness.',            FALSE)
 ) AS s (name, description, is_default);
 
 -- Scene loads: only the lights a scene turns on, each in its LED's colour (swatches from the editor's palette).
