@@ -1,4 +1,6 @@
 import "server-only";
+import { BRIDGE_ID, LIGHTS } from "@/lib/bridge/lights";
+import { DEMO_ACCOUNTS } from "@/lib/demo-accounts";
 import type { SceneLoadRow } from "@/lib/scene";
 import { db } from "./client";
 
@@ -8,6 +10,8 @@ export type ClientRecord = {
   firstName: string;
   lastName: string;
   avatar: string | null;
+  /** False until the client has a HUE_BRIDGE row; ensureDemoSetup gives them the demo one. */
+  hasBridge: boolean;
 };
 
 export type BridgeRecord = {
@@ -34,7 +38,8 @@ export type SceneLoadRowWithScene = SceneLoadRow & { sceneId: number };
 export async function findClientByEmail(email: string): Promise<ClientRecord | null> {
   const rows = await db()`
     SELECT ClientID AS "clientId", Email AS "email", FirstName AS "firstName",
-           LastName AS "lastName", Avatar AS "avatar"
+           LastName AS "lastName", Avatar AS "avatar",
+           EXISTS (SELECT 1 FROM hue_bridge b WHERE b.ClientID = client.ClientID) AS "hasBridge"
     FROM client WHERE Email = ${email.trim().toLowerCase()}`;
   return (rows[0] as ClientRecord | undefined) ?? null;
 }
@@ -62,7 +67,8 @@ export type LinkResult = "designer" | "client" | "new-client" | "conflict";
 
 /**
  * Real Google sign-in (UC-1). The email decides the role: a DESIGNER row wins, then a CLIENT row,
- * and anyone else becomes a new Client with the two Default Scenes assigned.
+ * and anyone else becomes a new Client with the two Default Scenes assigned (the demo bridge and scenes
+ * follow on their first page, from ensureDemoSetup).
  */
 export async function linkGoogleAccount(g: GoogleIdentity): Promise<LinkResult> {
   const sql = db();
@@ -95,6 +101,92 @@ export async function linkGoogleAccount(g: GoogleIdentity): Promise<LinkResult> 
     INSERT INTO scene_assignment (SceneID, ClientID)
     SELECT s.SceneID, c.ClientID FROM c CROSS JOIN scene s WHERE s.IsDefault`;
   return (await findClientByEmail(email)) ? "new-client" : "conflict";
+}
+
+/**
+ * For now every client gets the demo set-up: the first time a client has no HUE_BRIDGE row (a new Google
+ * sign-in, or one from before this existed), they get a copy of the demo client's bridge, its LOAD rows,
+ * those lights' SCENE_LOAD and LIGHT_GROUP_LOAD rows, and the demo client's scene assignments (fade times
+ * too; favourites stay theirs). Scenes a designer took away from this client (SCENE_ASSIGNMENT_REMOVED)
+ * are not handed back. One statement, so it all lands together; once the bridge row exists it does nothing,
+ * which also makes two racing first requests safe. With no demo client, falls back to BRIDGE_ID and LIGHTS.
+ * Designer saves already write every bridge with the scene's BridgeAddress, so later edits reach these lights.
+ */
+export async function ensureDemoSetup(clientId: number): Promise<void> {
+  const template = DEMO_ACCOUNTS.find((a) => a.role === "client")?.email ?? "";
+  const lights = JSON.stringify(LIGHTS.map((l) => ({ id: l.id, name: l.name })));
+  await db()`
+    WITH tpl AS (
+      SELECT b.BridgeID, b.BridgeAddress, b.BridgeName, c.ClientID
+      FROM client c JOIN hue_bridge b ON b.ClientID = c.ClientID
+      WHERE c.Email = ${template} AND c.ClientID <> ${clientId}
+    ),
+    nb AS (
+      INSERT INTO hue_bridge (ClientID, BridgeAddress, BridgeName, ConnectionStatus, LastSyncDate)
+      SELECT ${clientId}, COALESCE((SELECT BridgeAddress FROM tpl), ${BRIDGE_ID}),
+             COALESCE((SELECT BridgeName FROM tpl), 'Demo Hue Bridge'), 'Connected', now()
+      WHERE NOT EXISTS (SELECT 1 FROM hue_bridge WHERE ClientID = ${clientId})
+      ON CONFLICT (ClientID) DO NOTHING
+      RETURNING BridgeID
+    ),
+    src AS (
+      SELECT l.HueDeviceID, l.LoadName FROM load l JOIN tpl ON l.BridgeID = tpl.BridgeID
+      UNION ALL
+      SELECT d.id, d.name FROM jsonb_to_recordset(${lights}::jsonb) AS d (id text, name text)
+      WHERE NOT EXISTS (SELECT 1 FROM load l JOIN tpl ON l.BridgeID = tpl.BridgeID)
+    ),
+    nl AS (
+      INSERT INTO load (BridgeID, HueDeviceID, LoadName)
+      SELECT nb.BridgeID, src.HueDeviceID, src.LoadName FROM nb CROSS JOIN src
+      RETURNING LoadID, HueDeviceID
+    ),
+    -- The template light with the same Hue ID, for copying its scene rows.
+    pair AS (
+      SELECT nl.LoadID AS new_id, tl.LoadID AS tpl_id
+      FROM nl JOIN tpl ON true JOIN load tl ON tl.BridgeID = tpl.BridgeID AND tl.HueDeviceID = nl.HueDeviceID
+    ),
+    nsl AS (
+      INSERT INTO scene_load (SceneID, LoadID, Color, Brightness, IsOn)
+      SELECT sl.SceneID, pair.new_id, sl.Color, sl.Brightness, sl.IsOn
+      FROM pair JOIN scene_load sl ON sl.LoadID = pair.tpl_id
+      RETURNING SceneID, LoadID
+    ),
+    -- Reads nsl, so each group link is inserted after the SCENE_LOAD row it references.
+    nlgl AS (
+      INSERT INTO light_group_load (SceneID, LoadID, GroupID)
+      SELECT nsl.SceneID, nsl.LoadID, g.GroupID
+      FROM nsl JOIN pair ON pair.new_id = nsl.LoadID
+      JOIN light_group_load g ON g.LoadID = pair.tpl_id AND g.SceneID = nsl.SceneID
+      RETURNING SceneID
+    )
+    INSERT INTO scene_assignment (SceneID, ClientID, TransitionTime)
+    SELECT a.SceneID, ${clientId}, a.TransitionTime
+    FROM scene_assignment a JOIN tpl ON a.ClientID = tpl.ClientID
+    WHERE EXISTS (SELECT 1 FROM nb)
+      AND NOT EXISTS (SELECT 1 FROM scene_assignment_removed r WHERE r.ClientID = ${clientId} AND r.SceneID = a.SceneID)
+    ON CONFLICT (SceneID, ClientID) DO NOTHING`;
+}
+
+/**
+ * An operator (CLIENT) account for someone who signs in as a designer and switches to Operator mode.
+ * GoogleID gets the seed's placeholder; the Default Scenes are assigned as for any new client, and
+ * ensureDemoSetup adds the demo bridge and scenes. Does nothing if the email already has a CLIENT row.
+ */
+export async function createOperatorClient(email: string, name: string): Promise<void> {
+  const e = email.trim().toLowerCase();
+  const [first = "", ...rest] = name.trim().split(/\s+/);
+  const firstName = (first || e.split("@")[0]).slice(0, 50);
+  const lastName = (rest.join(" ") || "-").slice(0, 50);
+  await db()`
+    WITH c AS (
+      INSERT INTO client (GoogleID, Email, FirstName, LastName, LastLoginDate)
+      VALUES (${`pending:${e}`}, ${e}, ${firstName}, ${lastName}, now())
+      -- Only an existing row for this email is expected; any other conflict should fail loudly.
+      ON CONFLICT (Email) DO NOTHING
+      RETURNING ClientID
+    )
+    INSERT INTO scene_assignment (SceneID, ClientID)
+    SELECT s.SceneID, c.ClientID FROM c CROSS JOIN scene s WHERE s.IsDefault`;
 }
 
 export async function findDesignerByEmail(email: string) {

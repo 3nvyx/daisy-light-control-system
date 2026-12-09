@@ -1,14 +1,16 @@
-// POST /api/switch-role: the top bar's Switch button, for an account that is both a designer and a client.
+// POST /api/switch-role: the menu's Operator / Designer switch. Any signed-in account may use either mode.
 // A plain form post, so the browser's own "unsaved changes" warning comes first and the next page starts fresh.
+// The form sends `role` (the mode to open); without it, the account switches to the other mode.
 import { cookies } from "next/headers";
-import { homeOf, otherRole, ROLE_COOKIE } from "@/lib/role";
+import { homeOf, otherRole, parseRole, ROLE_COOKIE } from "@/lib/role";
 import { getSessionAccount } from "@/lib/session";
 
-export async function POST() {
+export async function POST(request: Request) {
   const account = await getSessionAccount();
   let to = "/";
-  if (account?.canSwitch) {
-    const role = otherRole(account.role);
+  if (account) {
+    const form = await request.formData().catch(() => null);
+    const role = parseRole(form?.get("role")) ?? otherRole(account.role);
     (await cookies()).set(ROLE_COOKIE, role, {
       path: "/",
       httpOnly: true,

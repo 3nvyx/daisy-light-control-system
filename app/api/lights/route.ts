@@ -3,7 +3,7 @@ import { BridgeUnreachableError } from "@/lib/bridge/local";
 import { relayConfigured, sendToBridge } from "@/lib/bridge/relay";
 import type { HueOp } from "@/lib/bridge/types";
 import { LIGHTS } from "@/lib/bridge/lights";
-import { findClientByEmail, getAssignedScenes, getSceneLoadRows } from "@/lib/db/queries";
+import { ensureDemoSetup, findClientByEmail, getAssignedScenes, getSceneLoadRows } from "@/lib/db/queries";
 import { buildLightOps, checkApiKey, parseLightCommand } from "@/lib/light-api";
 import { buildAllOffOps, buildAllOnOps, buildSceneOffOps, buildSceneOps, resolveSceneLoads } from "@/lib/scene";
 import { sceneSlugs, slugify } from "@/lib/scene-slug";
@@ -22,6 +22,7 @@ async function apiScenes() {
   const email = process.env.DAISY_API_CLIENT_EMAIL;
   const client = email ? await findClientByEmail(email) : null;
   if (!client) return null;
+  if (!client.hasBridge) await ensureDemoSetup(client.clientId); // as the app does on a client's first page
   const scenes = await getAssignedScenes(client.clientId);
   const slugs = sceneSlugs(scenes);
   return { client, scenes: scenes.map((s) => ({ ...s, slug: slugs.get(s.sceneId)! })) };

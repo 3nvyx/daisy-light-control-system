@@ -51,8 +51,8 @@ async function resolvedStack(clientId: number, sceneIds: unknown): Promise<Resol
 
 /**
  * Resolves the scene on the server and returns the Hue `cmd` ops for the browser to publish.
- * Scenes stack: turning one on lights only its own lights. The built-in All On sets
- * every light to full white, whatever the scenes say; All Off turns every light off.
+ * An assigned scene lights only its own lights, on top of whatever is already on. A Default Scene covers
+ * every light on the bridge: All On is full brightness, near-white; All Off is every light off.
  */
 export async function activateScene(sceneId: number, transitionSec: number): Promise<CommandResult> {
   const { client, scene } = await assignedScene(sceneId);

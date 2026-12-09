@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeftRight, Menu, X } from "lucide-react";
+import { Lightbulb, Menu, Palette, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DaisyLogo } from "@/components/daisy-logo";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -41,11 +41,54 @@ function AccountDetails({ account }: { account: Account }) {
   );
 }
 
+const MODES: { value: Role; label: string; Icon: typeof Palette }[] = [
+  { value: "client", label: "Operator", Icon: Lightbulb },
+  { value: "designer", label: "Designer", Icon: Palette },
+];
+
+function ModeButton({ value, label, Icon, current }: (typeof MODES)[number] & { current: boolean }) {
+  return (
+    <button
+      type="submit"
+      name="role"
+      value={value}
+      aria-pressed={current}
+      disabled={current}
+      className={cn(
+        "flex h-11 flex-1 items-center justify-center gap-2 rounded-xl text-[14px] font-semibold transition-colors disabled:cursor-default",
+        current ? "bg-white text-black" : "text-foreground hover:bg-white/[0.08]",
+      )}
+    >
+      <Icon aria-hidden className="size-4" />
+      {label}
+    </button>
+  );
+}
+
+/**
+ * Operator / Designer switch: every account can use either mode. A plain form post to app/api/switch-role, so the
+ * browser's "unsaved changes" warning comes first and that mode's home loads fresh.
+ */
+function ModeSwitch({ mode }: { mode: Role }) {
+  return (
+    <form method="post" action="/api/switch-role">
+      <p id="mode-label" className="mb-2 px-1 text-[13px] font-semibold text-muted-foreground">
+        Mode
+      </p>
+      <div role="group" aria-labelledby="mode-label" className="flex gap-1 rounded-2xl bg-card p-1 ring-1 ring-white/[0.06]">
+        {MODES.map((m) => (
+          <ModeButton key={m.value} {...m} current={m.value === mode} />
+        ))}
+      </div>
+    </form>
+  );
+}
+
 /**
  * Hamburger left of the logo: opens a left drawer with any page links, then the account and Sign out.
  * Native <dialog> gives focus trapping and Esc.
  */
-function MenuDrawer({ account, links = [] }: { account: Account; links?: ShellLink[] }) {
+function MenuDrawer({ account, links = [], mode }: { account: Account; links?: ShellLink[]; mode?: Role }) {
   const ref = useRef<HTMLDialogElement>(null);
   const pathname = usePathname();
   // Slide out with the same timing as the slide in, then actually close. Reduced motion closes at once.
@@ -122,31 +165,16 @@ function MenuDrawer({ account, links = [] }: { account: Account; links?: ShellLi
               })}
             </nav>
           )}
-          <div className="mt-auto rounded-[20px] bg-card p-3">
-            <AccountDetails account={account} />
-            <SignOutButton className="mt-3 rounded-2xl" />
+          <div className="mt-auto flex flex-col gap-4">
+            {mode && <ModeSwitch mode={mode} />}
+            <div className="rounded-[20px] bg-card p-3">
+              <AccountDetails account={account} />
+              <SignOutButton className="mt-3 rounded-2xl" />
+            </div>
           </div>
         </div>
       </dialog>
     </>
-  );
-}
-
-/** For an account with both roles: goes to the other role's pages. See app/api/switch-role. */
-function SwitchRoleButton({ to }: { to: Role }) {
-  return (
-    <form method="post" action="/api/switch-role" className="ml-auto">
-      <button
-        type="submit"
-        className="flex h-11 items-center gap-2 rounded-full bg-card px-4 text-[14px] font-semibold ring-1 ring-white/[0.08] transition-colors hover:bg-card-raised"
-      >
-        <ArrowLeftRight aria-hidden className="size-4" />
-        <span>
-          Switch to{" "}
-          {to === "designer" ? "designer" : "operator"}
-        </span>
-      </button>
-    </form>
   );
 }
 
@@ -230,16 +258,19 @@ export function AppShell({
   children,
   links,
   homeHref = "/home",
-  switchTo,
+  status,
+  mode,
 }: {
   account: Account | null;
   children: React.ReactNode;
+  /** Shown at the right of the bar (the client's Hue Bridge status). */
+  status?: React.ReactNode;
+  /** The mode the account is in, for the menu's Designer / Operator switch. */
+  mode?: Role;
   /** Page links for the menu drawer. The client app has none. */
   links?: ShellLink[];
   /** Where the logo goes. */
   homeHref?: string;
-  /** Shows the Switch button, to this role. Only for an account that has both. */
-  switchTo?: Role;
 }) {
   const hidden = useHideOnScroll();
   return (
@@ -259,11 +290,11 @@ export function AppShell({
       >
         <div className="min-h-0 overflow-hidden bg-background/55 shadow-[inset_0_-1px_0_rgba(255,255,255,0.08),inset_0_1px_0_rgba(255,255,255,0.04)] backdrop-blur-2xl backdrop-saturate-150">
           <div className="mx-auto flex h-16 w-full max-w-[1180px] items-center gap-2 px-4 sm:px-6 lg:px-10">
-            {account && <MenuDrawer account={account} links={links} />}
+            {account && <MenuDrawer account={account} links={links} mode={mode} />}
             <Link href={homeHref} aria-label="Daisy home" className="flex h-11 items-center rounded-xl">
               <DaisyLogo />
             </Link>
-            {account && switchTo && <SwitchRoleButton to={switchTo} />}
+            {status && <div className="ml-auto">{status}</div>}
           </div>
         </div>
       </header>

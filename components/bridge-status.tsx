@@ -6,7 +6,7 @@ import type { ControllerState } from "@/lib/bridge/controller";
 import { cn } from "@/lib/utils";
 
 export type BridgeStatus = {
-  /** One word: Connected, Simulated, Unreachable or Connecting. */
+  /** Short label: Connected, Emulator (ESP32), Unreachable or Connecting. */
   label: string;
   /** A sentence for screen readers and tooltips. */
   detail: string;
@@ -24,7 +24,7 @@ export function bridgeStatusOf({ mode, error }: Pick<ControllerState, "mode" | "
     : mode === "live"
       ? ["Connected", `Hue Bridge connected${lights}`, "bg-success-soft text-success-foreground", "bg-success"]
       : mode === "simulated"
-        ? ["Simulated", `Simulated Hue Bridge${lights}`, "bg-amber-soft text-amber-foreground", "bg-amber"]
+        ? ["Emulator (ESP32)", `Hue Bridge emulator (ESP32)${lights}`, "bg-amber-soft text-amber-foreground", "bg-amber"]
         : ["Connecting", "Connecting to your Hue Bridge", "bg-muted text-muted-foreground", "bg-muted-foreground animate-pulse"];
   return { label, detail, tone, dot };
 }
@@ -67,10 +67,36 @@ export function StatusPill({
   );
 }
 
-/** Header chip for the BridgeProvider's bridge: green Connected, amber Simulated, red Unreachable (with Reconnect). */
+/** Header chip for the BridgeProvider's bridge: green Connected, amber Emulator (ESP32), red Unreachable (with Reconnect). */
 export function BridgeStatusChip({ lightCount, className }: { lightCount?: number; className?: string }) {
   const { error, retry, ...status } = useBridgeStatus(lightCount);
   return <StatusPill status={status} onRetry={error ? retry : undefined} className={className} />;
+}
+
+/**
+ * Client header chip: "Hue Bridge" plus its live state (Connected, Emulator (ESP32), Unreachable, Connecting).
+ * No Reconnect here: every client screen shows BridgeErrorCard with Try again when the bridge is down.
+ */
+export function HeaderBridgeStatus({ lightCount }: { lightCount?: number }) {
+  const { label, detail, tone, dot } = useBridgeStatus(lightCount);
+  return (
+    <div
+      role="status"
+      title={detail}
+      className={cn(
+        "inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold sm:gap-2 sm:px-3 sm:text-[13px]",
+        tone,
+      )}
+    >
+      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} />
+      <span aria-hidden>
+        {/* The longest label is "Hue Bridge Emulator (ESP32)": on the narrowest phones drop "Hue Bridge" rather than wrap. */}
+        <span className="max-[374px]:hidden">Hue Bridge </span>
+        <span className="font-medium opacity-90">{label}</span>
+      </span>
+      <span className="sr-only">{detail}</span>
+    </div>
+  );
 }
 
 /** P5: bridge unreachable or a Hue command failed. No auto-retry; "Try again" reconnects. */
