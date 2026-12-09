@@ -6,7 +6,9 @@
 -- * Every client owns a HUE_BRIDGE row with the same BridgeAddress (one physical demo bridge),
 --   and each bridge has its own 5 LOAD rows. A scene's SCENE_LOAD rows therefore exist once per
 --   client's loads; the app resolves a scene using only the rows on the signed-in client's bridge.
--- * NULL Color / Brightness on SCENE_LOAD = inherit from the load's LIGHT_GROUP.
+-- * Each LED on the demo board is one fixed colour, so the demo scenes give every light its own LED's
+--   colour and differ only in which lights are on and how bright. They use no LIGHT_GROUP; a light
+--   a scene leaves out is simply not in it.
 
 INSERT INTO designer (GoogleID, Email, FirstName, LastName)
 VALUES ('pending:envn001@gmail.com', 'envn001@gmail.com', 'Eric', 'Nguyen');
@@ -32,69 +34,42 @@ INSERT INTO scene (DesignerID, SceneName, Description, IsDefault, IsLocked)
 SELECT d.DesignerID, s.name, s.description, s.is_default, s.is_default
 FROM designer d
 CROSS JOIN (VALUES
-  ('All On',         'Every light, full brightness',                    TRUE),
-  ('All Off',        'Every light off',                                 TRUE),
-  ('Evening Lounge', 'Warm amber pendants, soft coves, desk off.',      FALSE),
-  ('Movie Night',    'Bias lighting behind the TV, everything else off.', FALSE),
-  ('Dinner',         'Warm pendants over the table, coves and desk low.', FALSE),
-  ('Focus',          'Full desk light with cool white pendants.',       FALSE)
+  ('All On',        'Every light, full brightness',                    TRUE),
+  ('All Off',       'Every light off',                                 TRUE),
+  ('Traffic Light', 'Red, yellow and green at full brightness.',       FALSE),
+  ('Sunset',        'Red with a softer yellow.',                       FALSE),
+  ('Ocean',         'Blue and green with a little white.',             FALSE),
+  ('Rainbow',       'All four colours at full brightness, white off.', FALSE)
 ) AS s (name, description, is_default);
 
--- Light groups (one row per scene, shared by every client's loads in that scene).
-INSERT INTO light_group (SceneID, GroupName, GroupColor, GroupBrightness)
-SELECT sc.SceneID, g.group_name, g.color, g.brightness
-FROM (VALUES
-  ('Evening Lounge', 'Pendants', '#F59E0B', 60),
-  ('Evening Lounge', 'Coves',    '#FFF7E8', 30),
-  ('Movie Night',    'TV glow',  '#FFF7E8', 15),
-  ('Dinner',         'Ambient',  '#FFB46B', 80),
-  ('Focus',          'Pendants', '#E8F0FF', 90)
-) AS g (scene_name, group_name, color, brightness)
-JOIN scene sc ON sc.SceneName = g.scene_name;
-
--- Scene loads. group_name NULL = standalone load; color/brightness NULL = inherit from the group.
-CREATE TEMP TABLE seed_scene_load (scene_name TEXT, hue_id TEXT, group_name TEXT,
-                                   color CHAR(7), brightness SMALLINT, is_on BOOLEAN) ON COMMIT DROP;
+-- Scene loads: only the lights a scene turns on, each in its LED's colour (swatches from the editor's palette).
+--   1 Green #34C759   2 Blue #0A84FF   3 Red #FF3B30   4 Yellow #FFD60A   5 White #FFFFFF
+CREATE TEMP TABLE seed_scene_load (scene_name TEXT, hue_id TEXT, color CHAR(7), brightness SMALLINT) ON COMMIT DROP;
 INSERT INTO seed_scene_load VALUES
-  -- Evening Lounge: amber pendants at 60 % (group), coves at 30 % (group), desk off.
-  ('Evening Lounge', '1', 'Pendants', NULL,      NULL, TRUE),
-  ('Evening Lounge', '2', 'Pendants', NULL,      NULL, TRUE),
-  ('Evening Lounge', '3', 'Coves',    NULL,      NULL, TRUE),
-  ('Evening Lounge', '4', 'Coves',    NULL,      NULL, TRUE),
-  ('Evening Lounge', '5', NULL,       NULL,      NULL, FALSE),
-  -- Movie Night: Red LED at 15 % (group), Blue LED deep blue at 20 % (own values), rest off.
-  ('Movie Night',    '1', NULL,       NULL,      NULL, FALSE),
-  ('Movie Night',    '2', NULL,       '#3B5BDB', 20,   TRUE),
-  ('Movie Night',    '3', 'TV glow',  NULL,      NULL, TRUE),
-  ('Movie Night',    '4', NULL,       NULL,      NULL, FALSE),
-  ('Movie Night',    '5', NULL,       NULL,      NULL, FALSE),
-  -- Dinner: Ambient group #FFB46B 80 %; coves override brightness to 40 %; desk 70 % standalone.
-  ('Dinner',         '1', 'Ambient',  NULL,      NULL, TRUE),
-  ('Dinner',         '2', 'Ambient',  NULL,      NULL, TRUE),
-  ('Dinner',         '3', 'Ambient',  NULL,      40,   TRUE),
-  ('Dinner',         '4', 'Ambient',  NULL,      40,   TRUE),
-  ('Dinner',         '5', NULL,       NULL,      70,   TRUE),
-  -- Focus: desk 100 %, pendants cool white 90 % (group), coves off.
-  ('Focus',          '1', 'Pendants', NULL,      NULL, TRUE),
-  ('Focus',          '2', 'Pendants', NULL,      NULL, TRUE),
-  ('Focus',          '3', NULL,       NULL,      NULL, FALSE),
-  ('Focus',          '4', NULL,       NULL,      NULL, FALSE),
-  ('Focus',          '5', NULL,       NULL,      100,  TRUE);
+  -- Traffic Light: red, yellow, green.
+  ('Traffic Light', '3', '#FF3B30', 100),
+  ('Traffic Light', '4', '#FFD60A', 100),
+  ('Traffic Light', '1', '#34C759', 100),
+  -- Sunset: red, with yellow a little lower.
+  ('Sunset',        '3', '#FF3B30', 100),
+  ('Sunset',        '4', '#FFD60A', 70),
+  -- Ocean: blue, green lower, a touch of white.
+  ('Ocean',         '2', '#0A84FF', 100),
+  ('Ocean',         '1', '#34C759', 60),
+  ('Ocean',         '5', '#FFFFFF', 30),
+  -- Rainbow: every colour, no white.
+  ('Rainbow',       '1', '#34C759', 100),
+  ('Rainbow',       '2', '#0A84FF', 100),
+  ('Rainbow',       '3', '#FF3B30', 100),
+  ('Rainbow',       '4', '#FFD60A', 100);
 
 INSERT INTO scene_load (SceneID, LoadID, Color, Brightness, IsOn)
-SELECT sc.SceneID, l.LoadID, s.color, s.brightness, s.is_on
+SELECT sc.SceneID, l.LoadID, s.color, s.brightness, TRUE
 FROM seed_scene_load s
 JOIN scene sc ON sc.SceneName = s.scene_name
 JOIN load l ON l.HueDeviceID = s.hue_id;
 
-INSERT INTO light_group_load (SceneID, LoadID, GroupID)
-SELECT sc.SceneID, l.LoadID, g.GroupID
-FROM seed_scene_load s
-JOIN scene sc ON sc.SceneName = s.scene_name
-JOIN load l ON l.HueDeviceID = s.hue_id
-JOIN light_group g ON g.SceneID = sc.SceneID AND g.GroupName = s.group_name;
-
 -- Every scene (including All On / All Off) assigned to every client.
 INSERT INTO scene_assignment (SceneID, ClientID, TransitionTime)
-SELECT sc.SceneID, c.ClientID, CASE WHEN sc.SceneName = 'Movie Night' THEN 30 ELSE 2 END
+SELECT sc.SceneID, c.ClientID, CASE WHEN sc.SceneName = 'Sunset' THEN 30 ELSE 2 END
 FROM scene sc CROSS JOIN client c;

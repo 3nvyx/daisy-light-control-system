@@ -29,13 +29,13 @@ curl -H "Authorization: Bearer $DAISY_API_KEY" http://localhost:3000/api/lights
 Change something:
 
 ```bash
-curl -H "Authorization: Bearer $DAISY_API_KEY" -d '{"scene":"movie-night"}' http://localhost:3000/api/lights
+curl -H "Authorization: Bearer $DAISY_API_KEY" -d '{"scene":"sunset"}' http://localhost:3000/api/lights
 ```
 
 | Body | Does |
 |---|---|
-| `{"scene":"movie-night"}` | Turns a scene on |
-| `{"scene":"movie-night","on":false,"seconds":5}` | Turns that scene's lights off over 5 seconds |
+| `{"scene":"sunset"}` | Turns a scene on |
+| `{"scene":"sunset","on":false,"seconds":5}` | Turns that scene's lights off over 5 seconds |
 | `{"scene":"all-off"}` | Turns every light off |
 | `{"light":1,"color":"#FF8800","brightness":60}` | Changes one light |
 | `{"light":"all","brightness":30,"seconds":2}` | Changes every light |
