@@ -28,7 +28,7 @@ test("commands: bad input is refused", () => {
   for (const bad of [
     null, [], "on", {}, { scene: "a", light: 1 }, { scene: "" }, { scene: 4 }, { scene: "a", brightness: 5 },
     { light: 6, on: true }, { light: "1/state", on: true }, { light: 1 }, { light: 1, on: "yes" }, { light: 1, brightness: 101 },
-    { light: 1, color: "red" }, { light: 3, color: "#FF0000" }, { light: 1, on: true, seconds: 601 }, { light: 1, on: true, seconds: "2" },
+    { light: 1, color: "red" }, { light: 1, on: true, seconds: 601 }, { light: 1, on: true, seconds: "2" },
   ])
     assert.equal(parseLightCommand(bad).ok, false, JSON.stringify(bad));
 });

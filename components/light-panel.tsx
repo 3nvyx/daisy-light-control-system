@@ -4,7 +4,7 @@ import { Sofa, TriangleAlert } from "lucide-react";
 import { useBridge } from "@/components/bridge-provider";
 import { useClockUntil } from "@/components/hooks";
 import { lightAt } from "@/lib/bridge/fade";
-import { LIGHTS } from "@/lib/bridge/lights";
+import { COLOR_LIGHT_IDS, LIGHTS } from "@/lib/bridge/lights";
 import type { LightSnapshot } from "@/lib/bridge/types";
 import { hueSatToCss } from "@/lib/hue";
 import { cn } from "@/lib/utils";
@@ -33,7 +33,7 @@ export function LightPanel({ className, power }: { className?: string; power?: R
 
   const live = lights.map((light) => {
     const now_ = lightAt(light, now);
-    const isColor = light.type === "Extended color light";
+    const isColor = COLOR_LIGHT_IDS.has(light.id) || light.type === "Extended color light";
     const color = isColor ? hueSatToCss(now_.hue ?? 0, now_.sat ?? 0) : WARM_WHITE;
     return { light, now_, color, pct: Math.round(now_.level * 100) };
   });

@@ -1,6 +1,6 @@
 // SimulatedBridge: the contract's light engine, in memory (and localStorage, so reloads keep state).
 import { lightAt } from "./fade";
-import { LIGHTS } from "./lights";
+import { COLOR_LIGHT_IDS, LIGHTS } from "./lights";
 import type { Bridge, BridgeSnapshot, HueBody, HueOp, LightState } from "./types";
 
 const STORAGE_KEY = "daisy.simulatedBridge";
@@ -57,7 +57,8 @@ export class SimulatedBridge implements Bridge {
   private apply(id: string, body: HueBody, now: number) {
     const light = this.snapshot.lights[id];
     const current = lightAt(light, now);
-    const isColor = light.type === "Extended color light";
+    // By id as well as type: a snapshot saved (or adopted from the board) before a light took colour still says "Dimmable".
+    const isColor = COLOR_LIGHT_IDS.has(id) || light.type === "Extended color light";
     const state: LightState = { on: current.on, bri: current.on ? current.bri : light.target.bri, reachable: true };
     if (isColor) Object.assign(state, { hue: current.hue, sat: current.sat });
     const target: LightState = { ...light.target };

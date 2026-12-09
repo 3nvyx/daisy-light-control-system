@@ -55,13 +55,16 @@ test("scene resolution: own value, group inheritance, defaults, off", () => {
   ]);
 });
 
+// The demo lights all take colour now; these keep covering a bridge with white-only lights (3 to 5 here).
+const TWO_COLOR_LIGHTS: ReadonlySet<string> = new Set(["1", "2"]);
+
 test("scene on: lights only its own lit lights, leaves every other light alone", () => {
   const resolved = resolveSceneLoads([
     row("1", { color: "#FF0000", brightness: 100 }),
     row("3", { brightness: 50 }),
     row("5", { isOn: false }), // left off by this scene: not its light, not touched
   ]);
-  assert.deepEqual(buildSceneOps(resolved, 2), [
+  assert.deepEqual(buildSceneOps(resolved, 2, TWO_COLOR_LIGHTS), [
     { path: "/lights/1/state", body: { on: true, bri: 254, transitiontime: 20, hue: 0, sat: 254 } },
     { path: "/lights/3/state", body: { on: true, bri: 127, transitiontime: 20 } },
   ]);
@@ -72,7 +75,7 @@ const sceneA = resolveSceneLoads([row("1", { brightness: 100 }), row("2", { colo
 const sceneB = resolveSceneLoads([row("2", { color: "#0000FF", brightness: 50 }), row("3", { brightness: 20 })]);
 
 test("stack: the last scene turned on wins on a shared light", () => {
-  assert.deepEqual(buildStackOps([sceneA, sceneB], 0), [
+  assert.deepEqual(buildStackOps([sceneA, sceneB], 0, TWO_COLOR_LIGHTS), [
     { path: "/lights/1/state", body: { on: true, bri: 254, transitiontime: 0, hue: 7123, sat: 23 } }, // colour light, near-white
     { path: "/lights/2/state", body: { on: true, bri: 127, transitiontime: 0, hue: 43690, sat: 254 } },
     { path: "/lights/3/state", body: { on: true, bri: 51, transitiontime: 0 } },
