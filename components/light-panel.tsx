@@ -33,7 +33,8 @@ export function LightPanel({ className, power }: { className?: string; power?: R
 
   const live = lights.map((light) => {
     const now_ = lightAt(light, now);
-    const isColor = COLOR_LIGHT_IDS.has(light.id) || light.type === "Extended color light";
+    // The ESP32 reports lights 3 to 5 without hue/sat (its LEDs are one colour): show those warm white, not cold white.
+    const isColor = (COLOR_LIGHT_IDS.has(light.id) || light.type === "Extended color light") && (light.state.hue ?? light.target.hue) !== undefined;
     const color = isColor ? hueSatToCss(now_.hue ?? 0, now_.sat ?? 0) : WARM_WHITE;
     return { light, now_, color, pct: Math.round(now_.level * 100) };
   });

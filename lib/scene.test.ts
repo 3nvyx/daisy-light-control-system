@@ -58,6 +58,13 @@ test("scene resolution: own value, group inheritance, defaults, off", () => {
 // The demo lights all take colour now; these keep covering a bridge with white-only lights (3 to 5 here).
 const TWO_COLOR_LIGHTS: ReadonlySet<string> = new Set(["1", "2"]);
 
+test("scene on: every demo light takes colour by default", () => {
+  const resolved = resolveSceneLoads([row("3", { color: "#FF0000", brightness: 100 })]);
+  assert.deepEqual(buildSceneOps(resolved, 0), [
+    { path: "/lights/3/state", body: { on: true, bri: 254, transitiontime: 0, hue: 0, sat: 254 } },
+  ]);
+});
+
 test("scene on: lights only its own lit lights, leaves every other light alone", () => {
   const resolved = resolveSceneLoads([
     row("1", { color: "#FF0000", brightness: 100 }),
