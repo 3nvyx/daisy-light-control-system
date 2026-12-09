@@ -6,11 +6,11 @@ The demo web app (on Vercel) and the ESP32 bridge firmware both follow this file
 
 | ID | Name | Hue v1 `type` | Hardware | Colour? |
 |---|---|---|---|---|
-| 1 | Pendant L | Extended color light | RGB LED #1 | yes |
-| 2 | Pendant R | Extended color light | RGB LED #2 | yes |
-| 3 | Cove 1 | Dimmable light | white LED | no (bri only) |
-| 4 | Cove 2 | Dimmable light | white LED | no (bri only) |
-| 5 | Desk | Dimmable light | white LED | no (bri only) |
+| 1 | Green LED | Extended color light | RGB LED #1 | yes |
+| 2 | Blue LED | Extended color light | RGB LED #2 | yes |
+| 3 | Red LED | Dimmable light | white LED | no (bri only) |
+| 4 | Yellow LED | Dimmable light | white LED | no (bri only) |
+| 5 | White LED | Dimmable light | white LED | no (bri only) |
 
 - Group `0` means all lights, as on a real Hue bridge.
 - The `LOAD.HueDeviceID` values seeded in Neon map to these IDs as the strings `"1"` to `"5"`.
@@ -78,13 +78,13 @@ The bridge publishes it when a command is applied, when every fade has finished,
   "seq": 42,
   "lights": {
     "1": {
-      "name": "Pendant L", "type": "Extended color light",
+      "name": "Green LED", "type": "Extended color light",
       "state":  { "on": true, "bri": 80,  "hue": 6007, "sat": 230, "reachable": true },
       "target": { "on": true, "bri": 152, "hue": 6007, "sat": 230 },
       "fadeRemainingMs": 1500
     },
     "3": {
-      "name": "Cove 1", "type": "Dimmable light",
+      "name": "Red LED", "type": "Dimmable light",
       "state":  { "on": false, "bri": 1, "reachable": true },
       "target": { "on": false, "bri": 1 },
       "fadeRemainingMs": 0

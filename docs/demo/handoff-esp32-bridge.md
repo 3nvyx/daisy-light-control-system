@@ -80,7 +80,7 @@ Swap `127.0.0.1:8080` for `daisy-bridge.local`:
 curl -X PUT http://daisy-bridge.local/api/daisy-demo/lights/1/state -d '{"on":true}'
 ```
 
-Lights `1` and `2` are colour lights (Pendant L and R); `3` to `5` are white. Hue body fields: `on`, `bri` 1–254, `hue` 0–65535, `sat` 0–254, `transitiontime` in tenths of a second.
+Lights `1` and `2` are colour lights (Green LED and Blue LED); `3` to `5` are white. Hue body fields: `on`, `bri` 1–254, `hue` 0–65535, `sat` 0–254, `transitiontime` in tenths of a second.
 
 ## Things to know
 

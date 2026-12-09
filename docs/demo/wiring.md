@@ -11,8 +11,8 @@ A sharper copy for zooming or printing: [wiring.svg](wiring.svg)
 | Qty | Part | Used for |
 |---|---|---|
 | 1 | ESP32 dev board (USB-C) | the bridge |
-| 2 | RGB LED (4 legs) | Light 1 "Pendant L" and Light 2 "Pendant R" |
-| 3 | white LED (2 legs) | Light 3 "Cove 1", Light 4 "Cove 2", Light 5 "Desk" |
+| 2 | RGB LED (4 legs) | Light 1 "Green LED" and Light 2 "Blue LED" |
+| 3 | white LED (2 legs) | Light 3 "Red LED", Light 4 "Yellow LED", Light 5 "White LED" |
 | 4 | 220 Ω resistor (bands: red, red, brown, gold) | the red and green legs of both RGB LEDs |
 | 5 | 100 Ω resistor (bands: brown, black, brown, gold) | the 3 white LEDs and the blue leg of both RGB LEDs. No 100 Ω in the kit? Two 220 Ω side by side (both ends in the same rows) make 110 Ω, which works |
 | 1 | 0.96" I2C OLED display (4 pins: GND, VCC, SCL, SDA) | status screen |
@@ -25,15 +25,15 @@ A sharper copy for zooming or printing: [wiring.svg](wiring.svg)
 
 | What | ESP32 pin | Goes to |
 |---|---|---|
-| Light 1 Pendant L, red | GPIO16 | 220 Ω → RGB LED #1 R leg |
-| Light 1 Pendant L, green | GPIO17 | 220 Ω → RGB LED #1 G leg |
-| Light 1 Pendant L, blue | GPIO18 | 100 Ω → RGB LED #1 B leg |
-| Light 2 Pendant R, red | GPIO25 | 220 Ω → RGB LED #2 R leg |
-| Light 2 Pendant R, green | GPIO26 | 220 Ω → RGB LED #2 G leg |
-| Light 2 Pendant R, blue | GPIO27 | 100 Ω → RGB LED #2 B leg |
-| Light 3 Cove 1 | GPIO23 | 100 Ω → white LED long leg (+) |
-| Light 4 Cove 2 | GPIO19 | 100 Ω → white LED long leg (+) |
-| Light 5 Desk | GPIO32 | 100 Ω → white LED long leg (+) |
+| Light 1 Green LED, red | GPIO16 | 220 Ω → RGB LED #1 R leg |
+| Light 1 Green LED, green | GPIO17 | 220 Ω → RGB LED #1 G leg |
+| Light 1 Green LED, blue | GPIO18 | 100 Ω → RGB LED #1 B leg |
+| Light 2 Blue LED, red | GPIO25 | 220 Ω → RGB LED #2 R leg |
+| Light 2 Blue LED, green | GPIO26 | 220 Ω → RGB LED #2 G leg |
+| Light 2 Blue LED, blue | GPIO27 | 100 Ω → RGB LED #2 B leg |
+| Light 3 Red LED | GPIO23 | 100 Ω → white LED long leg (+) |
+| Light 4 Yellow LED | GPIO19 | 100 Ω → white LED long leg (+) |
+| Light 5 White LED | GPIO32 | 100 Ω → white LED long leg (+) |
 | Link button | GPIO33 | button, other side to GND |
 | OLED SDA | GPIO21 | OLED pin labelled SDA |
 | OLED SCL | GPIO22 | OLED pin labelled SCL |
@@ -68,16 +68,16 @@ Unplug USB while you wire. Tick each step off against the diagram.
    - Red jumper from the ESP32 **3V3** pin to the **red rail**.
    - Black jumper from an ESP32 **GND** pin to the **blue rail**.
    - If you use the rails of both breadboards, link red to red and blue to blue between them.
-3. **Light 5, Desk (white LED).** GPIO32 → 100 Ω resistor → LED **long leg**. LED short leg → blue GND rail.
+3. **Light 5, White LED (white LED).** GPIO32 → 100 Ω resistor → LED **long leg**. LED short leg → blue GND rail.
 4. **Link button.** GPIO33 → one leg of the button. The opposite leg → blue GND rail. With a 4-leg button, use two **diagonally opposite** legs; that pair always switches, whichever way the button sits.
-5. **Light 2, Pendant R (RGB LED #2).**
+5. **Light 2, Blue LED (RGB LED #2).**
    - GPIO25 → 220 Ω → R leg
    - GPIO26 → 220 Ω → G leg
    - GPIO27 → 100 Ω → B leg
    - Longest (common) leg → blue GND rail (red rail if common anode)
-6. **Light 3, Cove 1 (white LED).** GPIO23 → 100 Ω → long leg. Short leg → GND rail.
-7. **Light 4, Cove 2 (white LED).** GPIO19 → 100 Ω → long leg. Short leg → GND rail.
-8. **Light 1, Pendant L (RGB LED #1).**
+6. **Light 3, Red LED (white LED).** GPIO23 → 100 Ω → long leg. Short leg → GND rail.
+7. **Light 4, Yellow LED (white LED).** GPIO19 → 100 Ω → long leg. Short leg → GND rail.
+8. **Light 1, Green LED (RGB LED #1).**
    - GPIO16 → 220 Ω → R leg
    - GPIO17 → 220 Ω → G leg
    - GPIO18 → 100 Ω → B leg

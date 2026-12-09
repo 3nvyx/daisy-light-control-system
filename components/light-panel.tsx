@@ -25,7 +25,8 @@ export type RoomPower = { onToggle: (turnOn: boolean) => void; busy: boolean };
  */
 export function LightPanel({ className, power }: { className?: string; power?: RoomPower }) {
   const { snapshot, mode, configured, error, setDemoError } = useBridge();
-  const lights = LIGHTS.map((l) => snapshot.lights[l.id] ?? offLight(l.id, l.name, l.type));
+  // Names come from LIGHTS, not the bridge, so a board still running older firmware shows the current names.
+  const lights = LIGHTS.map((l) => ({ ...(snapshot.lights[l.id] ?? offLight(l.id, l.name, l.type)), name: l.name }));
   const fadeEnd = Math.max(0, ...lights.map((l) => l.at + l.fadeRemainingMs));
   // Before the first tick, show where the fades end up.
   const now = useClockUntil(fadeEnd) || fadeEnd;

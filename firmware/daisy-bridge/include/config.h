@@ -53,15 +53,15 @@ inline bool wifiConfigured() {
 // Avoided on purpose: 0/2/12/15 (boot strapping), 6-11 (flash), 34-39 (input only).
 // Each RGB LED uses three neighbouring pins on ONE side of the board, so no wire
 // has to cross over the ESP32 (see docs/demo/wiring.svg).
-#define PIN_RGB1_R 16    // light 1: Pendant L (right-hand header)
+#define PIN_RGB1_R 16    // light 1: Green LED (right-hand header)
 #define PIN_RGB1_G 17
 #define PIN_RGB1_B 18
-#define PIN_RGB2_R 25    // light 2: Pendant R (left-hand header)
+#define PIN_RGB2_R 25    // light 2: Blue LED (left-hand header)
 #define PIN_RGB2_G 26
 #define PIN_RGB2_B 27
-#define PIN_WHITE_3 23   // light 3: Cove 1
-#define PIN_WHITE_4 19   // light 4: Cove 2
-#define PIN_WHITE_5 32   // light 5: Desk
+#define PIN_WHITE_3 23   // light 3: Red LED
+#define PIN_WHITE_4 19   // light 4: Yellow LED
+#define PIN_WHITE_5 32   // light 5: White LED
 #define PIN_LINK_BUTTON 33  // to GND, uses the internal pull-up
 #define PIN_OLED_SDA 21
 #define PIN_OLED_SCL 22

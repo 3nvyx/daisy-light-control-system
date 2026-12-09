@@ -16,11 +16,11 @@ struct LightDef {
 };
 
 static const LightDef DEFS[LIGHT_COUNT] = {
-  {"Pendant L", "Extended color light", true, {PIN_RGB1_R, PIN_RGB1_G, PIN_RGB1_B}},
-  {"Pendant R", "Extended color light", true, {PIN_RGB2_R, PIN_RGB2_G, PIN_RGB2_B}},
-  {"Cove 1", "Dimmable light", false, {PIN_WHITE_3, 0, 0}},
-  {"Cove 2", "Dimmable light", false, {PIN_WHITE_4, 0, 0}},
-  {"Desk", "Dimmable light", false, {PIN_WHITE_5, 0, 0}},
+  {"Green LED", "Extended color light", true, {PIN_RGB1_R, PIN_RGB1_G, PIN_RGB1_B}},
+  {"Blue LED", "Extended color light", true, {PIN_RGB2_R, PIN_RGB2_G, PIN_RGB2_B}},
+  {"Red LED", "Dimmable light", false, {PIN_WHITE_3, 0, 0}},
+  {"Yellow LED", "Dimmable light", false, {PIN_WHITE_4, 0, 0}},
+  {"White LED", "Dimmable light", false, {PIN_WHITE_5, 0, 0}},
 };
 
 // ---- Runtime state ------------------------------------------------------------

@@ -25,8 +25,8 @@ SELECT ClientID, 'daisy-demo-01', 'Demo Hue Bridge', 'Connected', now() FROM cli
 INSERT INTO load (BridgeID, HueDeviceID, LoadName)
 SELECT b.BridgeID, l.id, l.name
 FROM hue_bridge b
-CROSS JOIN (VALUES ('1', 'Pendant L'), ('2', 'Pendant R'), ('3', 'Cove 1'),
-                   ('4', 'Cove 2'), ('5', 'Desk')) AS l (id, name);
+CROSS JOIN (VALUES ('1', 'Green LED'), ('2', 'Blue LED'), ('3', 'Red LED'),
+                   ('4', 'Yellow LED'), ('5', 'White LED')) AS l (id, name);
 
 INSERT INTO scene (DesignerID, SceneName, Description, IsDefault, IsLocked)
 SELECT d.DesignerID, s.name, s.description, s.is_default, s.is_default
@@ -62,7 +62,7 @@ INSERT INTO seed_scene_load VALUES
   ('Evening Lounge', '3', 'Coves',    NULL,      NULL, TRUE),
   ('Evening Lounge', '4', 'Coves',    NULL,      NULL, TRUE),
   ('Evening Lounge', '5', NULL,       NULL,      NULL, FALSE),
-  -- Movie Night: Cove 1 at 15 % (group), Pendant R deep blue at 20 % (own values), rest off.
+  -- Movie Night: Red LED at 15 % (group), Blue LED deep blue at 20 % (own values), rest off.
   ('Movie Night',    '1', NULL,       NULL,      NULL, FALSE),
   ('Movie Night',    '2', NULL,       '#3B5BDB', 20,   TRUE),
   ('Movie Night',    '3', 'TV glow',  NULL,      NULL, TRUE),
